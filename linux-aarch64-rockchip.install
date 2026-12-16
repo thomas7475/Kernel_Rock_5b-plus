@@ -1,13 +1,20 @@
 # Install script for linux-aarch64-rockchip.
 #
-# Added after the 2026-11-22 boot outage on the ROCK 5B+ target board: a
-# kernel package was installed, the bcachefs DKMS module failed to build
-# for the new kernel, the initramfs shipped without it, and the next
-# reboot landed in an emergency shell with an unmountable root filesystem.
-# This script keeps removal clean and tells bcachefs-root users what to
-# check before rebooting; a companion pacman hook
-# (99-*-bcachefs-dkms-guard.hook) verifies the module after every kernel
-# transaction.
+# Boot safety, in layers (see README.md, "Boot safety" and "Boot entries"):
+#  - the .install script: cleans the versioned boot files of the kernels
+#    being removed on pre_remove (pacman does not track them) and prints
+#    the bcachefs-DKMS checklist on install/upgrade;
+#  - the bcachefs DKMS guard hook (99-...): verifies after every kernel
+#    transaction that the module exists for all installed kernels;
+#  - the extlinux hook (98-...): rewrites /boot/extlinux/extlinux.conf
+#    after every kernel transaction so the entries follow updates.
+#
+# History: after the 2026-11-22 boot outage on the ROCK 5B+ target board
+# (kernel installed, bcachefs DKMS module failed to build for it, initramfs
+# shipped without it, next reboot landed in an emergency shell with an
+# unmountable root), the guardrails were added. The versioned-/boot layout
+# (pkgrel 4) keeps the previous kernel's Image/DTBs across an update so
+# the old entry stays bootable until the files are explicitly removed.
 
 post_install() {
   cat <<'EOF'
@@ -18,6 +25,11 @@ post_install() {
 >>>     mkinitcpio -P
 >>> (a pacman hook now also warns automatically when a kernel is missing
 >>> the module)
+>>> Boot: /boot/extlinux/extlinux.conf is maintained automatically after
+>>> every kernel update (U-Boot distro-boot). On the FIRST install, edit
+>>> the APPEND line once (root=UUID=... and console=...); it is then
+>>> carried over to every later entry. Check the result:
+>>>     cat /boot/extlinux/extlinux.conf
 EOF
 }
 
@@ -26,19 +38,33 @@ post_upgrade() {
 }
 
 pre_remove() {
-  # mkinitcpio creates these files outside the pacman database; without
-  # this cleanup they would stay behind as orphans after removal.
-  rm -f /boot/vmlinuz-linux-aarch64-rockchip \
-        /boot/initramfs-linux-aarch64-rockchip.img \
-        /boot/initramfs-linux-aarch64-rockchip-fallback.img \
-        /etc/mkinitcpio.d/linux-aarch64-rockchip.preset
+  # mkinitcpio creates versioned boot files outside the pacman database;
+  # without this cleanup they would stay behind as orphans after removal.
+  # pre_remove runs BEFORE pacman deletes the package files, so every
+  # /usr/lib/modules/<kernver> whose pkgbase is this package still exists
+  # here and is about to disappear: remove the boot files it produced.
+  # (The 98-...-extlinux hook then drops the entries in PostTransaction.)
+  local moddir kernver bootf
+  for moddir in /usr/lib/modules/*; do
+    [ -f "${moddir}/pkgbase" ] || continue
+    [ "$(cat "${moddir}/pkgbase" 2>/dev/null)" = "linux-aarch64-rockchip" ] || continue
+    kernver="${moddir##*/modules/}"
+    for bootf in "/boot/Image-${kernver}" \
+                 "/boot/initramfs-${kernver}.img" \
+                 "/boot/initramfs-${kernver}-fallback.img"; do
+      [ -f "${bootf}" ] && rm -f "${bootf}"
+    done
+    rm -rf "/boot/dtbs/linux-aarch64-rockchip-${kernver}"
+  done
+  rm -f /etc/mkinitcpio.d/linux-aarch64-rockchip.preset
   cat <<'EOF'
 >>> Removed the mkinitcpio boot files of linux-aarch64-rockchip.
->>> Before rebooting, also check:
->>>  - /boot/extlinux/extlinux.conf: update or drop entries that boot this
->>>    kernel (they would fail after removal).
->>>  - Files you placed inside /boot/dtbs/linux-aarch64-rockchip/
->>>    (e.g. the rock5bp-fix-nvme.dtbo overlay) are NOT package-owned and
->>>    are left behind; copy them somewhere safe if you still need them.
+>>> The extlinux hook (98-...) rewrites /boot/extlinux/extlinux.conf right
+>>> after this removal: entries whose Image is gone are dropped. Before
+>>> rebooting, also check:
+>>>  - the remaining entries: cat /boot/extlinux/extlinux.conf
+>>>  - files you placed inside /boot/dtbs/linux-aarch64-rockchip-*/ (e.g.
+>>>    the rock5bp-fix-nvme.dtbo overlay) are NOT package-owned and are
+>>>    left behind; copy them somewhere safe if you still need them.
 EOF
 }

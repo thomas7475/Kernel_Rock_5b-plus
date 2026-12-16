@@ -28,22 +28,40 @@ The NPU runs with devfreq at 200 MHz–1 GHz (OPP table + passive cooling includ
 
 The kernel packages ship two guardrails, added after a 2026-11-22 incident in which a kernel update was installed without the `bcachefs` DKMS module building for it, and the target board could no longer mount its root filesystem on the next reboot:
 
-- `${pkgbase}.install` (attached to the kernel packages only, not the headers) — `pre_remove` deletes the boot files mkinitcpio creates but pacman does not track (`/boot/vmlinuz-*`, the initramfs images, the mkinitcpio preset), so removing a package no longer leaves orphans behind; `post_install` prints the DKMS checklist for bcachefs-root systems.
+- `${pkgbase}.install` (attached to the kernel packages only, not the headers) — `pre_remove` deletes the versioned boot files of the kernels being removed (`/boot/Image-<kernver>`, the initramfs images, the versioned `/boot/dtbs/<pkgbase>-<kernver>/` dirs, the mkinitcpio preset), so removing a package no longer leaves orphans behind; `post_install` prints the DKMS checklist for bcachefs-root systems.
 - A pacman hook (`99-…-bcachefs-dkms-guard.hook` plus its script, one set per package name) runs after every transaction involving a kernel package of this repository and verifies that the `bcachefs` DKMS module exists for **every installed kernel**, printing a warning with the exact fix commands if one is missing.
 
 If you do not use bcachefs, both guardrails are silent no-ops.
+
+## Boot entries (pkgrel 4+)
+
+The board boots via **U-Boot distro-boot**: U-Boot scans `/boot/extlinux/extlinux.conf` on the boot partition and boots the `DEFAULT` entry. Keeping that file in sync with kernel updates by hand is how boots break, so the kernel package ships a pacman hook (`98-…-extlinux.hook` + `linux-aarch64-rockchip-extlinux-update.sh`) that maintains it after every install, upgrade and removal of the kernel package:
+
+- the package installs its boot assets **inside** `/usr/lib/modules/<kernver>/` (`vmlinuz`, `dtbs/`) — not as package-owned files under `/boot`, which would make an upgrade delete the previous kernel's files and break its fallback entry;
+- the hook then materializes the **versioned** `/boot` files: `/boot/Image-<kernver>` and `/boot/dtbs/linux-aarch64-rockchip-<kernver>/`, and writes one extlinux entry per installed kernver: `LINUX Image-<kernver>`, `FDT dtbs/…/rk3588-rock-5b-plus.dtb`, `INITRD initramfs-<kernver>{,-fallback}.img`;
+- the **newest** kernel is the `DEFAULT` (and `MENU DEFAULT`) entry; older installed kernels stay as selectable fallbacks, so you can always boot the previous kernel from the U-Boot menu;
+- the `APPEND` line (root=, console=…) is **carried over** from the previous entry on every update — set it once after the first install; entries this hook wrote are marked with a `# linux-aarch64-rockchip` comment line, and anything else in the file (your `SERIAL`, a hand-written rescue `LABEL`, foreign kernels) is preserved verbatim;
+- when a kernel package is removed, its files are pruned and its entry dropped; entries whose `Image-<kernver>` is gone are never left behind.
+
+The hook runs **after** mkinitcpio's own hook (`90-mkinitcpio-install`), so the initramfs images exist before the entries are written. `TIMEOUT` is set to 5 seconds on first run (U-Boot counts it in 1/10 s).
 
 ## Repository layout
 
 ```
 PKGBUILD                        the package recipe (pin, sources, packaging)
 config                          kernel .config (CONFIG_RUST=y, aarch64)
-patches/                        the 15 patches that needed adaptation for this
-                                tree (DVFS series + reworked gregordinary patches)
+patches/                        the 18 patches of the rocket NPU stack, all
+                                carried locally (DVFS series + gregordinary
+                                driver series, see the PKGBUILD comments)
+linux-aarch64-rockchip.install  removal cleanup + DKMS checklist (.install)
+98-…-extlinux.hook              pacman hook: extlinux entry maintenance
+linux-aarch64-rockchip-extlinux-update.sh   its script (see "Boot entries")
+99-…-bcachefs-dkms-guard.hook   pacman hook: bcachefs DKMS guard
+linux-aarch64-rockchip-bcachefs-dkms-guard.sh   its script
 .github/workflows/build-kernel.yml   CI: tag -> arm64 build -> Release
 ```
 
-Three more patches (batched-submit, irq-sync, ppu-completion) apply to this tree **unmodified** and are downloaded at build time straight from `github.com/gregordinary/patches` — that is why they are not in the `patches/` directory.
+All 18 patches are carried in `patches/` and pinned by sha256sums. The three slots the old PKGBUILD downloaded from `github.com/gregordinary/patches` at build time (batched-submit, irq-sync, ppu-completion) are now local, regenerated against this stack's own base: the downloaded files carry blob hashes from gregordinary's *own* tree, which this stack does not produce, so `git am --3way` could not resolve them after 090/091/092 rewrote the driver files (the 2026-12-16 "could not build fake ancestor" abort). See the PKGBUILD's patch-stack comment for the full story.
 
 ## How the CI build works
 
