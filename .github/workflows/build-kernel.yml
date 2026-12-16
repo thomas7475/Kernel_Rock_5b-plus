@@ -176,17 +176,28 @@ jobs:
 
               # Headers-layout verification: the arm64 arch headers MUST be
               # packaged under build/arch/arm64/include (the kernel Makefile
-              # resolves <asm/...> via -I$(srctree)/arch/arm64/include; DKMS
-              # builds against exactly that path). A pkgrel<=5 build wrote
-              # them into build/include instead (cp -t "$builddir" drops the
-              # arch/arm64 prefix), leaving no asm/ headers at all -- every
-              # out-of-tree module build then fails with
-              # "asm/percpu_types.h: No such file or directory" (bcachefs
-              # DKMS, 2026-12-16). Guard both directions:
-              tar --zstd -tf "$hdr" | grep -q "arch/arm64/include/asm/percpu_types.h" \
-                || { echo "ERROR: $hdr lacks arch/arm64/include/asm headers (DKMS builds would fail)"; exit 1; }
+              # resolves <asm/...> via -I$(srctree)/arch/arm64/include and
+              # the generated ones via -I$(objtree)/arch/arm64/include/generated;
+              # DKMS builds against exactly those paths). A pkgrel<=5 build
+              # wrote them into build/include instead (cp -t "$builddir" drops
+              # the arch/arm64 prefix), so DKMS builds died with
+              # "asm/percpu_types.h: No such file or directory" (bcachefs,
+              # 2026-12-16). Note: percpu_types.h is a GENERATED wrapper --
+              # it only ever exists at arch/arm64/include/generated/asm/,
+              # never at arch/arm64/include/asm/ (which carries percpu.h) --
+              # so guard on one real source header and the generated file
+              # whose absence caused the outage.
+              tar --zstd -tf "$hdr" | grep -q "arch/arm64/include/asm/percpu.h" \
+                || { echo "ERROR: $hdr lacks arch/arm64/include/asm headers (DKMS builds would fail)"; \
+                     echo "asm/ entries actually packaged:"; \
+                     tar --zstd -tf "$hdr" | grep "asm/percpu" || echo "(none)"; exit 1; }
+              tar --zstd -tf "$hdr" | grep -q "arch/arm64/include/generated/asm/percpu_types.h" \
+                || { echo "ERROR: $hdr lacks arch/arm64/include/generated/asm headers (the exact file bcachefs DKMS needs)"; \
+                     echo "generated asm/ entries actually packaged:"; \
+                     tar --zstd -tf "$hdr" | grep "generated/asm/percpu" || echo "(none)"; exit 1; }
               if tar --zstd -tf "$hdr" | grep -q "build/include/asm/"; then
-                echo "ERROR: $hdr ships asm/ headers under build/include (arm64 headers merged into the wrong dir)"
+                echo "ERROR: $hdr ships asm/ headers under build/include (arm64 headers merged into the wrong dir):"
+                tar --zstd -tf "$hdr" | grep "build/include/asm/" | head -5
                 exit 1
               fi
               echo "Headers layout verified in $hdr"
