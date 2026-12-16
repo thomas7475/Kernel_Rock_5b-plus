@@ -56,7 +56,9 @@ pre_remove() {
     done
     rm -rf "/boot/dtbs/linux-aarch64-rockchip-${kernver}"
   done
-  rm -f /etc/mkinitcpio.d/linux-aarch64-rockchip.preset
+  # The mkinitcpio preset is a backup=() config file: pacman itself moves
+  # it to <name>.pacsave on removal (and does the .pacnew dance on
+  # upgrade), so it is deliberately NOT touched here.
   cat <<'EOF'
 >>> Removed the mkinitcpio boot files of linux-aarch64-rockchip.
 >>> The extlinux hook (98-...) rewrites /boot/extlinux/extlinux.conf right

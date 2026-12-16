@@ -173,6 +173,23 @@ jobs:
                 | grep -q "^CONFIG_RUST=y" \
                 || { echo "ERROR: packaged kernel config lacks CONFIG_RUST=y"; exit 1; }
               echo "Rust artifacts verified in $hdr"
+
+              # Headers-layout verification: the arm64 arch headers MUST be
+              # packaged under build/arch/arm64/include (the kernel Makefile
+              # resolves <asm/...> via -I$(srctree)/arch/arm64/include; DKMS
+              # builds against exactly that path). A pkgrel<=5 build wrote
+              # them into build/include instead (cp -t "$builddir" drops the
+              # arch/arm64 prefix), leaving no asm/ headers at all -- every
+              # out-of-tree module build then fails with
+              # "asm/percpu_types.h: No such file or directory" (bcachefs
+              # DKMS, 2026-12-16). Guard both directions:
+              tar --zstd -tf "$hdr" | grep -q "arch/arm64/include/asm/percpu_types.h" \
+                || { echo "ERROR: $hdr lacks arch/arm64/include/asm headers (DKMS builds would fail)"; exit 1; }
+              if tar --zstd -tf "$hdr" | grep -q "build/include/asm/"; then
+                echo "ERROR: $hdr ships asm/ headers under build/include (arm64 headers merged into the wrong dir)"
+                exit 1
+              fi
+              echo "Headers layout verified in $hdr"
               # Safety net: copy any package that landed outside /repo
               # (e.g. via a config fragment) onto the mounted workspace
               # before the container exits.

@@ -28,7 +28,7 @@ url="https://gitlab.collabora.com/hardware-enablement/rockchip-3588/linux.git"
 _pkgver_sanitized=$(echo "${_gittag}" | sed -e 's/^v//' -e 's/-rc/rc/')
 pkgver=${_pkgver_sanitized}.${_commit::7}
 
-pkgrel=5
+pkgrel=6
 arch=('aarch64')
 license=('GPL2')
 # pahole is the current Arch/ALARM package name (renamed from 'dwarves');
@@ -38,6 +38,7 @@ license=('GPL2')
 # fails, which makes olddefconfig silently drop CONFIG_RUST (the pkgrel=1
 # packages shipped no Rust artifacts at all because of exactly that).
 makedepends=('git' 'kmod' 'bc' 'dtc' 'uboot-tools' 'pahole' 'python' 'rust' 'rust-bindgen' 'rust-src')
+backup=("etc/mkinitcpio.d/${pkgbase}.preset")
 options=(!strip)
 
 _srcname="linux"
@@ -132,7 +133,7 @@ source=(
 # per-patch verification loop in prepare() is no longer needed.
 sha256sums=('SKIP'
             '793121219855e49d310ddf54300ebdb6a927034b6b9a211069ae03512f503692' # config
-            '1640de2e98e1f8d30239a2edcac445d76527a3564bff72600160e6a6b6dde086' # ${pkgbase}.install
+            '3cb03874a3963355cd68ce3fe451bde5e9ee9052669eb0ee957fc5e6973eb448' # ${pkgbase}.install
             '30720425413e90225aacb2c44752f070e3d557832912505e3f2f2961d02e7abc' # 99-...-bcachefs-dkms-guard.hook
             '3495c60597092d586015e949ca63be83752129a470a9b8da472187ba145367ec' # bcachefs-dkms-guard.sh
             '00a3104597e30887a8c5797414a9ff356b4b2ec097f7995d212d0807917c753f' # 98-...-extlinux.hook
@@ -320,7 +321,18 @@ _package-headers() {
 
   echo "Installing headers..."
   cp -t "${_builddir}" -a include
-  cp -t "${_builddir}" -a arch/arm64/include
+  # The arm64 arch headers MUST land in ${_builddir}/arch/arm64/include:
+  # the kernel's LINUXINCLUDE searches <asm/...> via
+  # -I$(srctree)/arch/arm64/include, and DKMS module builds (bcachefs)
+  # compile against exactly that path. Copying to the bare ${_builddir}
+  # instead drops the arch/arm64/ prefix and merges asm/ into
+  # ${_builddir}/include (where cp chokes on the include/asm symlink and
+  # 'find -L -type l -delete' then removes it), leaving the packaged tree
+  # without any asm/ headers: every out-of-tree module build dies with
+  # "asm/percpu_types.h: No such file or directory" (observed up to
+  # pkgrel 5; see the bcachefs make.log of 2026-12-16). This matches the
+  # canonical line in ALARM's core/linux-aarch64 PKGBUILD.
+  cp -t "${_builddir}/arch/arm64" -a arch/arm64/include
   install -Dt "${_builddir}/arch/arm64/kernel" -m644 arch/arm64/kernel/asm-offsets.s
   if [ -d rust ]; then
     echo "Installing Rust artifacts (full build dir: libmacros.so,"
