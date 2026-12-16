@@ -28,7 +28,7 @@ url="https://gitlab.collabora.com/hardware-enablement/rockchip-3588/linux.git"
 _pkgver_sanitized=$(echo "${_gittag}" | sed -e 's/^v//' -e 's/-rc/rc/')
 pkgver=${_pkgver_sanitized}.${_commit::7}
 
-pkgrel=4
+pkgrel=5
 arch=('aarch64')
 license=('GPL2')
 # pahole is the current Arch/ALARM package name (renamed from 'dwarves');
@@ -43,7 +43,12 @@ options=(!strip)
 _srcname="linux"
 
 # Rocket NPU stack for the RK3588: 18 patches, ALL carried locally in
-# patches/ and applied in ascending slot order (081..098) in prepare().
+# the repository root, next to this PKGBUILD (flat: makepkg resolves a
+# local source() entry by BASENAME in the PKGBUILD's directory only --
+# 'patches/081-...patch' is staged as '081-...patch', so a patches/
+# subdirectory would break source retrieval with "was not found in the
+# build directory"), and applied in ascending slot order (081..098) in
+# prepare().
 #
 #  - 081-089: Igor Paunovic's DVFS series "[PATCH v2 00/11] accel/rocket:
 #    DVFS for the RK3588 NPU" (dri-devel, 2026-09-22), minus 01/11 and
@@ -97,24 +102,24 @@ source=(
   # extlinux boot-entry maintenance (README, "Boot entries").
   "98-${pkgbase}-extlinux.hook"
   "${pkgbase}-extlinux-update.sh"
-  'patches/081-rocket-dvfs-number-cores-by-devicetree-position.patch'
-  'patches/082-rocket-dvfs-keep-core-slots-stable-across-unbind.patch'
-  'patches/083-rocket-dvfs-request-the-core-clocks-by-name.patch'
-  'patches/084-rocket-dvfs-bindings-allow-dvfs-and-thermal.patch'
-  'patches/085-rocket-dvfs-dts-add-an-opp-table-for-the-npu.patch'
-  'patches/086-rocket-dvfs-restore-the-npu-clock-boot-rate.patch'
-  'patches/087-rocket-dvfs-add-devfreq-support.patch'
-  'patches/088-rocket-dvfs-register-a-devfreq-cooling-device.patch'
-  'patches/089-rocket-dvfs-dts-add-passive-cooling.patch'
-  'patches/090-rocket-drv-iommu-keepattach.patch'
-  'patches/091-rocket-drv-fix-bo-mm-uaf.patch'
-  'patches/092-rocket-drv-uapi-extensible-structs.patch'
-  'patches/093-rocket-drv-batched-submit.patch'
-  'patches/094-rocket-drv-reset-before-iommu-detach.patch'
-  'patches/095-rocket-drv-irq-under-job-lock.patch'
-  'patches/096-rocket-drv-irq-sync-before-reset.patch'
-  'patches/097-rocket-drv-ppu-completion.patch'
-  'patches/098-rocket-drv-suspend-after-reset.patch'
+  '081-rocket-dvfs-number-cores-by-devicetree-position.patch'
+  '082-rocket-dvfs-keep-core-slots-stable-across-unbind.patch'
+  '083-rocket-dvfs-request-the-core-clocks-by-name.patch'
+  '084-rocket-dvfs-bindings-allow-dvfs-and-thermal.patch'
+  '085-rocket-dvfs-dts-add-an-opp-table-for-the-npu.patch'
+  '086-rocket-dvfs-restore-the-npu-clock-boot-rate.patch'
+  '087-rocket-dvfs-add-devfreq-support.patch'
+  '088-rocket-dvfs-register-a-devfreq-cooling-device.patch'
+  '089-rocket-dvfs-dts-add-passive-cooling.patch'
+  '090-rocket-drv-iommu-keepattach.patch'
+  '091-rocket-drv-fix-bo-mm-uaf.patch'
+  '092-rocket-drv-uapi-extensible-structs.patch'
+  '093-rocket-drv-batched-submit.patch'
+  '094-rocket-drv-reset-before-iommu-detach.patch'
+  '095-rocket-drv-irq-under-job-lock.patch'
+  '096-rocket-drv-irq-sync-before-reset.patch'
+  '097-rocket-drv-ppu-completion.patch'
+  '098-rocket-drv-suspend-after-reset.patch'
 )
 
 # sha256sums now covers every build input makepkg stages into srcdir:
@@ -127,11 +132,11 @@ source=(
 # per-patch verification loop in prepare() is no longer needed.
 sha256sums=('SKIP'
             '793121219855e49d310ddf54300ebdb6a927034b6b9a211069ae03512f503692' # config
-            'SKIP' # ${pkgbase}.install -- filled below after editing
+            '1640de2e98e1f8d30239a2edcac445d76527a3564bff72600160e6a6b6dde086' # ${pkgbase}.install
             '30720425413e90225aacb2c44752f070e3d557832912505e3f2f2961d02e7abc' # 99-...-bcachefs-dkms-guard.hook
             '3495c60597092d586015e949ca63be83752129a470a9b8da472187ba145367ec' # bcachefs-dkms-guard.sh
-            'SKIP' # 98-...-extlinux.hook -- filled below after editing
-            'SKIP' # extlinux-update.sh -- filled below after editing
+            '00a3104597e30887a8c5797414a9ff356b4b2ec097f7995d212d0807917c753f' # 98-...-extlinux.hook
+            'bb7f93ca6d28728d91d174e6cf6d943abbbf6b70195beba2172de1d3e76c6896' # extlinux-update.sh
             '7fbdeec39b16f73b635141f448090959f8efa5ebd2473be4b49555fffbdbc7b7' # 081
             '4adc1be4f7f9d4bc8f56f1a270691732317fddb22517469df5e171086ea9b13d' # 082
             'c3157c8afd01671e7ed241519d3b30c369f342e12b0237c64064868963d3dea6' # 083

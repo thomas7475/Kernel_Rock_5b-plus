@@ -50,9 +50,10 @@ The hook runs **after** mkinitcpio's own hook (`90-mkinitcpio-install`), so the 
 ```
 PKGBUILD                        the package recipe (pin, sources, packaging)
 config                          kernel .config (CONFIG_RUST=y, aarch64)
-patches/                        the 18 patches of the rocket NPU stack, all
-                                carried locally (DVFS series + gregordinary
-                                driver series, see the PKGBUILD comments)
+081-…098-*.patch               the 18 patches of the rocket NPU stack, all
+                                carried locally in the repo root (DVFS
+                                series + gregordinary driver series, see the
+                                PKGBUILD comments)
 linux-aarch64-rockchip.install  removal cleanup + DKMS checklist (.install)
 98-…-extlinux.hook              pacman hook: extlinux entry maintenance
 linux-aarch64-rockchip-extlinux-update.sh   its script (see "Boot entries")
@@ -61,7 +62,7 @@ linux-aarch64-rockchip-bcachefs-dkms-guard.sh   its script
 .github/workflows/build-kernel.yml   CI: tag -> arm64 build -> Release
 ```
 
-All 18 patches are carried in `patches/` and pinned by sha256sums. The three slots the old PKGBUILD downloaded from `github.com/gregordinary/patches` at build time (batched-submit, irq-sync, ppu-completion) are now local, regenerated against this stack's own base: the downloaded files carry blob hashes from gregordinary's *own* tree, which this stack does not produce, so `git am --3way` could not resolve them after 090/091/092 rewrote the driver files (the 2026-12-16 "could not build fake ancestor" abort). See the PKGBUILD's patch-stack comment for the full story.
+All 18 patches are carried in the repository root (next to the PKGBUILD — makepkg resolves local sources by basename in the PKGBUILD's directory, so they cannot live in a subdirectory) and pinned by sha256sums. The three slots the old PKGBUILD downloaded from `github.com/gregordinary/patches` at build time (batched-submit, irq-sync, ppu-completion) are now local, regenerated against this stack's own base: the downloaded files carry blob hashes from gregordinary's *own* tree, which this stack does not produce, so `git am --3way` could not resolve them after 090/091/092 rewrote the driver files (the 2026-12-16 "could not build fake ancestor" abort). See the PKGBUILD's patch-stack comment for the full story.
 
 ## How the CI build works
 
