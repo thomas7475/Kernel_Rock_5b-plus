@@ -236,8 +236,17 @@ jobs:
               mkdir -p /etc/bcachefs && touch /etc/bcachefs/no_fetch_prebuilt
               # Stages the module sources + vendored crates into
               # /usr/src/bcachefs-$BCHV (runs cargo vendor: needs network,
-              # ~1-2 min).
-              make install_dkms DESTDIR=/ DKMSDIR=/usr/src/bcachefs-$BCHV
+              # ~1-2 min). VERSION= is load-bearing: from a tarball (no
+              # .git) the Makefile derives it via cargo metadata | jq,
+              # and jq is not installed in this container -- without the
+              # override the staged dkms.conf carries an empty
+              # PACKAGE_VERSION and dkms add rejects it (run 51599161803).
+              make install_dkms VERSION="$BCHV" DESTDIR=/ DKMSDIR=/usr/src/bcachefs-$BCHV
+              # Fail fast (and loudly) if staging produced an unusable
+              # dkms.conf, instead of at dkms add with a vague message.
+              grep -q "^PACKAGE_VERSION=$BCHV\$" /usr/src/bcachefs-$BCHV/dkms.conf \
+                || { echo "ERROR: staged dkms.conf lacks PACKAGE_VERSION=$BCHV:"; \
+                     cat /usr/src/bcachefs-$BCHV/dkms.conf; exit 1; }
               # Install the fresh headers package and build the module
               # against that kernel only. KVER = the module dir the
               # package install just created: snapshot /usr/lib/modules
@@ -257,7 +266,16 @@ jobs:
                 || { echo "ERROR: /usr/lib/modules/$KVER/build/Makefile missing after installing $hdr"; exit 1; }
               echo "== dkms build bcachefs $BCHV for kernel $KVER =="
               dkms add   -m bcachefs -v "$BCHV"
-              dkms build -m bcachefs -v "$BCHV" -k "$KVER"
+              # dkms only prints dots and "Consult make.log" when the
+              # module build fails -- and make.log dies with the
+              # container, so a failure left us blind (run 51607583496).
+              # Run it ourselves and dump the log on any failure.
+              dkms build -m bcachefs -v "$BCHV" -k "$KVER" \
+                || { echo "== dkms build FAILED, make.log follows =="; \
+                     cat /var/lib/dkms/bcachefs/$BCHV/build/make.log 2>/dev/null \
+                          /var/lib/dkms/bcachefs/$BCHV/$KVER/aarch64/make.log 2>/dev/null; \
+                     echo "== disk and memory at failure =="; df -h / /tmp; free -h; \
+                     exit 1; }
               # The built module must exist and be non-trivial; modinfo
               # proves it links against the headers we just packaged.
               mod=/var/lib/dkms/bcachefs/$BCHV/$KVER/aarch64/module/bcachefs.ko
