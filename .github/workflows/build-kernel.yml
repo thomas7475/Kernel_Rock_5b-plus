@@ -237,7 +237,12 @@ jobs:
               # Stages the module sources + vendored crates into
               # /usr/src/bcachefs-$BCHV (runs cargo vendor: needs network,
               # ~1-2 min).
-              make install_dkms DESTDIR=/ DKMSDIR=/usr/src/bcachefs-$BCHV
+              # VERSION= is load-bearing: from a tarball (no .git) the
+              # Makefile derives it via cargo metadata | jq, and jq is not
+              # installed in this container -- without the override the
+              # staged dkms.conf carries an empty PACKAGE_VERSION and
+              # dkms add rejects it (run 51599161803).
+              make install_dkms VERSION="$BCHV" DESTDIR=/ DKMSDIR=/usr/src/bcachefs-$BCHV
               # Install the fresh headers package and build the module
               # against that kernel only. KVER = the module dir the
               # package install just created: snapshot /usr/lib/modules
