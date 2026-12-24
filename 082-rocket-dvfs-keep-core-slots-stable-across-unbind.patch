@@ -126,8 +126,8 @@ index 454d465a3..39a284186 100644
 +			scheds[n++] = &rdev->cores[core].sched;
 +
 +	if (!n) {
-+		ret = -ENODEV;
-+		goto err_free;
++		kfree(scheds);
++		return -ENODEV;
 +	}
  
  	ret = drm_sched_entity_init(&rocket_priv->sched_entity,
