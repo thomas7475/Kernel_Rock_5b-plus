@@ -10595,7 +10595,17 @@ CONFIG_ARCH_USE_MEMTEST=y
 #
 # Rust hacking
 #
-CONFIG_RUST_DEBUG_ASSERTIONS=y
+# RUST_DEBUG_ASSERTIONS must stay n for bcachefs DKMS: it adds
+# -Cdebug-assertions=y to KBUILD_RUSTFLAGS, which bcachefs's g2p
+# hard-float kernels (fs/Makefile.rust bch-hf-flags) inherit but do not
+# filter out (they filter only overflow-checks). With it on, a debug
+# assert's panic path survives codegen in g2p_kernels_hf.o as an
+# undefined ___rustc::rust_begin_unwind, and bcachefs's own
+# "nm -u | grep ' (_R|_ZN)'" self-containment check fails the DKMS build
+# (observed 2026-12-24, bcachefs 1.40.2 against the pkgrel=6 headers).
+# The Kconfig default is n ("If unsure, say N"); =y also disables
+# optimizations in Rust bounds checks across the whole kernel.
+CONFIG_RUST_DEBUG_ASSERTIONS=n
 CONFIG_RUST_OVERFLOW_CHECKS=y
 CONFIG_RUST_BUILD_ASSERT_ALLOW=y
 # end of Rust hacking

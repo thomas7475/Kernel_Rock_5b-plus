@@ -201,6 +201,61 @@ jobs:
                 exit 1
               fi
               echo "Headers layout verified in $hdr"
+
+              # Load-bearing DKMS verification: build the real bcachefs
+              # module against the just-built headers, exactly as a user
+              # DKMS run does. This is the guard that would have caught two
+              # earlier breakages (pkgrel<=5: asm/ headers packaged under
+              # build/include; pkgrel=6: CONFIG_RUST_DEBUG_ASSERTIONS=y put
+              # -Cdebug-assertions=y into the flags the bcachefs g2p
+              # hard-float kernels inherit, leaving an undefined
+              # ___rustc::rust_begin_unwind in g2p_kernels_hf.o, which
+              # the bcachefs own nm -u check rejects -- observed 2026-12-24,
+              # bcachefs 1.40.2). bcachefs is fetched at a pinned tag so a
+              # random upstream change cannot break our CI. The module is
+              # only BUILT (dkms build), never installed into /lib/modules:
+              # the container has no bootable kernel to attach it to, and
+              # installing would need mkinitcpio + depmod plumbing that adds
+              # nothing to what the build itself proves.
+              echo "== verifying headers with a real bcachefs DKMS build =="
+              retry pacman -S --needed --noconfirm dkms libtool >/dev/null
+              BCH_TAG=v1.40.2
+              mkdir -p /tmp/bch && cd /tmp/bch
+              retry curl -fsSL -o bch.tar.gz \
+                "https://github.com/koverstreet/bcachefs-tools/archive/${BCH_TAG}.tar.gz"
+              mkdir src && tar -xzf bch.tar.gz -C src --strip-components=1
+              # From a tarball (no .git), the bcachefs VERSION comes from
+              # Cargo.toml -- read it the same way (the [package] section
+              # version line) so make install_dkms, dkms add and the module
+              # path all agree.
+              BCHV=$(awk "/^\[package\]/{p=1} p && /^version = /{gsub(/[\"\r]/,\"\"); print \$3; exit}" src/Cargo.toml)
+              [ -n "$BCHV" ] || { echo "ERROR: cannot read bcachefs version from src/Cargo.toml"; exit 1; }
+              cd src
+              # Force a real local build: the prebuilt-module fetch is for
+              # distro build farms and would skip the code we are testing.
+              mkdir -p /etc/bcachefs && touch /etc/bcachefs/no_fetch_prebuilt
+              # Stages the module sources + vendored crates into
+              # /usr/src/bcachefs-$BCHV (runs cargo vendor: needs network,
+              # ~1-2 min).
+              make install_dkms DESTDIR=/ DKMSDIR=/usr/src/bcachefs-$BCHV
+              # Install the fresh headers package and build the module
+              # against that kernel only. KVER comes from the package own
+              # module dir (the ALARM rootfs may carry other modules).
+              pacman -U --noconfirm "$hdr" >/dev/null
+              KVER=$(tar --zstd -tf "$hdr" | sed -n "s|^\(usr/lib/modules/[^/]*\)/build$|\1|p" | head -1 | cut -d/ -f4)
+              [ -n "$KVER" ] || { echo "ERROR: cannot read kernel version from $hdr"; exit 1; }
+              echo "== dkms build bcachefs $BCHV for kernel $KVER =="
+              dkms add   -m bcachefs -v "$BCHV"
+              dkms build -m bcachefs -v "$BCHV" -k "$KVER"
+              # The built module must exist and be non-trivial; modinfo
+              # proves it links against the headers we just packaged.
+              mod=/var/lib/dkms/bcachefs/$BCHV/$KVER/aarch64/module/bcachefs.ko
+              [ -s "$mod" ] || { echo "ERROR: DKMS build produced no bcachefs.ko at $mod"; exit 1; }
+              ls -la "$mod"
+              modinfo "$mod" | head -5
+              echo "bcachefs DKMS build verified against the new headers"
+              cd /repo
+
               # Safety net: copy any package that landed outside /repo
               # (e.g. via a config fragment) onto the mounted workspace
               # before the container exits.

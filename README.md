@@ -124,6 +124,10 @@ MAKEFLAGS="-j$(nproc)" makepkg -f
 
 **`rust-src` is load-bearing:** ALARM splits the Rust standard-library sources into a separate `rust-src` package. Without it, `scripts/rust_is_available.sh` fails its core-library-source check and `olddefconfig` *silently* drops `CONFIG_RUST=y` — the build stays green but produces no Rust code and a headers package without `libmacros.so`/`target.json`/`rust/*.o`, breaking DKMS builds of Rust modules (exactly what happened to the pkgrel=1 packages). The CI therefore verifies after every build that the headers package contains `rust/libmacros.so` and `CONFIG_RUST=y`.
 
+**`CONFIG_RUST_DEBUG_ASSERTIONS=n` is load-bearing for bcachefs DKMS:** it adds `-Cdebug-assertions=y` to `KBUILD_RUSTFLAGS`, which bcachefs's g2p hard-float kernels (`fs/Makefile.rust`, `bch-hf-flags`) inherit unfiltered — they strip only overflow-checks, target and edition. With it on, a debug-assert panic path survives codegen in `g2p_kernels_hf.o` as an undefined `___rustc::rust_begin_unwind`, and bcachefs's own self-containment check (`nm -u | grep ' (_R|_ZN)'`) fails the whole DKMS build — observed 2026-12-24 with bcachefs 1.40.2 against the pkgrel=6 headers. The Kconfig default is n; the config keeps it n with a comment. Verified empirically with the exact HF flags on rustc 1.97.1 and 1.100.1 (`scripts/hf_repro.sh` pattern): `=y` fails the check, `=n` passes.
+
+**The CI builds the real bcachefs DKMS module against the fresh headers** after every kernel build (`bcachefs-tools` pinned at `v1.40.2` in the workflow): it stages the module with `make install_dkms`, installs the just-built headers package into the build container, and runs `dkms build`. This end-to-end guard would have caught both earlier DKMS breakages (the pkgrel≤5 `asm/` header layout, and the pkgrel=6 debug-assertions flag) before any release shipped.
+
 ## Caveats
 
 - The CI build verifies that the packages **compile**; it does not boot-test them. Install on a board you can recover (serial console or removable eMMC/SD).
