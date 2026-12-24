@@ -28,7 +28,7 @@ url="https://gitlab.collabora.com/hardware-enablement/rockchip-3588/linux.git"
 _pkgver_sanitized=$(echo "${_gittag}" | sed -e 's/^v//' -e 's/-rc/rc/')
 pkgver=${_pkgver_sanitized}.${_commit::7}
 
-pkgrel=7
+pkgrel=8
 arch=('aarch64')
 license=('GPL2')
 # pahole is the current Arch/ALARM package name (renamed from 'dwarves');
@@ -132,7 +132,7 @@ source=(
 # corrupted or swapped patch before any build time is spent, and the
 # per-patch verification loop in prepare() is no longer needed.
 sha256sums=('SKIP'
-            'e87ce549464b2d3766ac7e84441d22578f2e045036f7101aae01bef6ff58e3ac' # config
+            '8d60ebbefdb8833d4b07adf32ebb9fbabe58d4dc2f1e7a6d0d8a07463cfe8a70' # config
             '3cb03874a3963355cd68ce3fe451bde5e9ee9052669eb0ee957fc5e6973eb448' # ${pkgbase}.install
             '30720425413e90225aacb2c44752f070e3d557832912505e3f2f2961d02e7abc' # 99-...-bcachefs-dkms-guard.hook
             '3495c60597092d586015e949ca63be83752129a470a9b8da472187ba145367ec' # bcachefs-dkms-guard.sh
