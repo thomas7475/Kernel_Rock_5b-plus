@@ -1,4 +1,4 @@
-# Install script for linux-aarch64-rockchip.
+# Install script for linux-aarch64-rockchip-collabora.
 #
 # Boot safety, in layers (see README.md, "Boot safety" and "Boot entries"):
 #  - the .install script: cleans the versioned boot files of the kernels
@@ -47,25 +47,25 @@ pre_remove() {
   local moddir kernver bootf
   for moddir in /usr/lib/modules/*; do
     [ -f "${moddir}/pkgbase" ] || continue
-    [ "$(cat "${moddir}/pkgbase" 2>/dev/null)" = "linux-aarch64-rockchip" ] || continue
+    [ "$(cat "${moddir}/pkgbase" 2>/dev/null)" = "linux-aarch64-rockchip-collabora" ] || continue
     kernver="${moddir##*/modules/}"
     for bootf in "/boot/Image-${kernver}" \
                  "/boot/initramfs-${kernver}.img" \
                  "/boot/initramfs-${kernver}-fallback.img"; do
       [ -f "${bootf}" ] && rm -f "${bootf}"
     done
-    rm -rf "/boot/dtbs/linux-aarch64-rockchip-${kernver}"
+    rm -rf "/boot/dtbs/linux-aarch64-rockchip-collabora-${kernver}"
   done
   # The mkinitcpio preset is a backup=() config file: pacman itself moves
   # it to <name>.pacsave on removal (and does the .pacnew dance on
   # upgrade), so it is deliberately NOT touched here.
   cat <<'EOF'
->>> Removed the mkinitcpio boot files of linux-aarch64-rockchip.
+>>> Removed the mkinitcpio boot files of linux-aarch64-rockchip-collabora.
 >>> The extlinux hook (98-...) rewrites /boot/extlinux/extlinux.conf right
 >>> after this removal: entries whose Image is gone are dropped. Before
 >>> rebooting, also check:
 >>>  - the remaining entries: cat /boot/extlinux/extlinux.conf
->>>  - files you placed inside /boot/dtbs/linux-aarch64-rockchip-*/ (e.g.
+>>>  - files you placed inside /boot/dtbs/linux-aarch64-rockchip-collabora-*/ (e.g.
 >>>    the rock5bp-fix-nvme.dtbo overlay) are NOT package-owned and are
 >>>    left behind; copy them somewhere safe if you still need them.
 EOF

@@ -5,9 +5,11 @@ Arch Linux ARM (aarch64) kernel packages for the **Radxa ROCK 5B+ (RK3588)**, bu
 | track | branch | kernel source | package |
 |---|---|---|---|
 | **release** | `main` | [Collabora rockchip-**release** tree](https://gitlab.collabora.com/hardware-enablement/rockchip-3588/linux.git), 7.3-based (commit `b436759`) | `linux-aarch64-rockchip` |
-| **development** | `dev` | [Collabora rockchip-**devel** tree](https://gitlab.collabora.com/hardware-enablement/rockchip-3588/linux.git), v7.4-rc3-based (commit `6a63eca`) | `linux-aarch64-rockchip-collabora` |
+| **development** | `dev` | [Collabora **rockchip-v7.4** branch](https://gitlab.collabora.com/hardware-enablement/rockchip-3588/linux.git), 7.4.0-based (commit `35a86880`, branch tip 2026-12-20) | `linux-aarch64-rockchip-collabora` |
 
-Both tracks build from the same Collabora hardware-enablement repository — the release track follows the validated `rockchip-release` line, the development track the fast-moving `rockchip-devel` line — and both carry the identical rocket NPU patch stack, with the pinning and packaging machinery shared between them.
+Both tracks build from the same Collabora hardware-enablement repository — the release track follows the validated `rockchip-release` line, the development track the current development line — and both carry the rocket NPU patch stack, with the pinning and packaging machinery shared between them.
+
+The dev track's 7.4 series is 12 patches: the 7.4 tree absorbed six slots of the old 18-patch stack upstream (core numbering by devicetree position, clocks-by-name, the VM/IOVA rework, the IRQ-handler job_lock, irq-sync-before-reset, the reset-path `put_autosuspend`), and the remaining twelve were rebased onto the 7.4 driver — every patch carries a "Rebased for 7.4" note describing exactly what moved. The dev package installs in parallel with the release kernel under a separate name (`linux-aarch64-rockchip-collabora`), with its own hooks and boot files.
 
 The kernel is built automatically by GitHub Actions on a free arm64 runner whenever a tag is pushed; the resulting packages are attached to a GitHub Release.
 
@@ -69,7 +71,7 @@ All 18 patches are carried in the repository root (next to the PKGBUILD — make
 1. A release tag (`v<version>` on `main`) or dev tag (`<version>-dev` on `dev`) is pushed (or the workflow is started manually from the Actions tab).
 2. The job runs on GitHub's `ubuntu-24.04-arm` hosted runner (free for public repositories).
 3. The official [Arch Linux ARM aarch64 rootfs](http://os.archlinuxarm.org/os/ArchLinuxARM-aarch64-latest.tar.gz) is imported into Docker on the runner — `makepkg` needs an Arch userland, the official `archlinux` images are amd64-only, and this way no third-party container images are involved.
-4. `makepkg` applies the 18-patch series, builds the kernel (`-j$(nproc)`) and produces the two packages.
+4. `makepkg` applies the rocket patch series (18 patches on `main`, 12 on `dev`), builds the kernel (`-j$(nproc)`) and produces the two packages.
 5. On tag builds, the packages plus a `SHA256SUMS` are attached to a GitHub Release for that tag — dev tags as pre-releases, release tags as normal releases.
 
 A full build takes roughly 1–2 hours. Workflow artifacts are kept for 30 days; releases stay until deleted.

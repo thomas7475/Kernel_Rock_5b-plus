@@ -1,5 +1,5 @@
 #!/bin/bash
-# extlinux.conf maintainer for linux-aarch64-rockchip (U-Boot distro-boot).
+# extlinux.conf maintainer for linux-aarch64-rockchip-collabora (U-Boot distro-boot).
 #
 # The kernel package keeps its boot assets inside /usr/lib/modules:
 #   /usr/lib/modules/<kernver>/vmlinuz    kernel Image
@@ -8,7 +8,7 @@
 # (owning them would make an upgrade delete the previous kernel's files
 # and break its fallback entry):
 #   /boot/Image-<kernver>                          copied from vmlinuz
-#   /boot/dtbs/linux-aarch64-rockchip-<kernver>/   copied from dtbs/
+#   /boot/dtbs/linux-aarch64-rockchip-collabora-<kernver>/   copied from dtbs/
 #   /boot/initramfs-<kernver>.img / -fallback.img  written by mkinitcpio
 #
 # After every install/upgrade/remove of the kernel package this script:
@@ -22,7 +22,7 @@
 # device tree always come from the same build.
 #
 # Ownership model: every entry this script writes is preceded by the marker
-# comment '# linux-aarch64-rockchip'. On each run the existing conf is
+# comment '# linux-aarch64-rockchip-collabora'. On each run the existing conf is
 # parsed with a line loop: our marked blocks are dropped and re-emitted from
 # /boot's actual contents; foreign LABEL blocks (and any comments directly
 # preceding them) are preserved verbatim after ours; header lines (SERIAL,
@@ -43,7 +43,7 @@ BOOT=/boot
 MODDIR=/usr/lib/modules
 EXTLINUX_DIR="${BOOT}/extlinux"
 EXTLINUX="${EXTLINUX_DIR}/extlinux.conf"
-PKG=linux-aarch64-rockchip
+PKG=linux-aarch64-rockchip-collabora
 MARKER="# ${PKG}"
 DTB_NAME=rk3588-rock-5b-plus.dtb   # ROCK 5B+ (RK3588)
 TIMEOUT_10MS=50                     # extlinux TIMEOUT is 1/10 second: 5s

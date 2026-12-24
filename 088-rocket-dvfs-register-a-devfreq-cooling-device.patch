@@ -1,7 +1,7 @@
-From b3766d26a14339b64fdfc3dedd0ea31a90767e08 Mon Sep 17 00:00:00 2001
+From b162a4461fd121fcd609be54e1fe5262d7e15c12 Mon Sep 17 00:00:00 2001
 From: Igor Paunovic <royalnet026@gmail.com>
 Date: Tue, 22 Sep 2026 10:01:13 +0200
-Subject: [PATCH 08/18] accel/rocket: register a devfreq cooling device
+Subject: [PATCH 07/12] accel/rocket: register a devfreq cooling device
 
 With devfreq driving the NPU clock, a thermal zone can now throttle the NPU
 by capping that clock. Register the cooling device so a devicetree can bind
@@ -30,7 +30,7 @@ Signed-off-by: Igor Paunovic <royalnet026 at gmail.com>
  2 files changed, 27 insertions(+)
 
 diff --git a/drivers/accel/rocket/rocket_devfreq.c b/drivers/accel/rocket/rocket_devfreq.c
-index 8400809..6c4a298 100644
+index 8400809de..6c4a29867 100644
 --- a/drivers/accel/rocket/rocket_devfreq.c
 +++ b/drivers/accel/rocket/rocket_devfreq.c
 @@ -3,6 +3,7 @@
@@ -80,7 +80,7 @@ index 8400809..6c4a298 100644
  	rdevfreq->devfreq = NULL;
  
 diff --git a/drivers/accel/rocket/rocket_devfreq.h b/drivers/accel/rocket/rocket_devfreq.h
-index 9a23bef..ccd4a93 100644
+index 9a23befc6..ccd4a9358 100644
 --- a/drivers/accel/rocket/rocket_devfreq.h
 +++ b/drivers/accel/rocket/rocket_devfreq.h
 @@ -10,9 +10,11 @@
