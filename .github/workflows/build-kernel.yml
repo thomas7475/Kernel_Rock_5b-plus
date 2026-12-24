@@ -245,7 +245,7 @@ jobs:
               make install_dkms VERSION="$BCHV" DESTDIR=/ DKMSDIR=/usr/src/bcachefs-$BCHV
               # Fail fast (and loudly) if staging produced an unusable
               # dkms.conf, instead of at dkms add with a vague message.
-              grep -qE "^PACKAGE_VERSION=\\"?$BCHV\\"?$" /usr/src/bcachefs-$BCHV/dkms.conf \
+              grep -qE "^PACKAGE_VERSION=\"?$BCHV\"?$" /usr/src/bcachefs-$BCHV/dkms.conf \
                 || { echo "ERROR: staged dkms.conf lacks PACKAGE_VERSION=$BCHV:"; \
                      cat /usr/src/bcachefs-$BCHV/dkms.conf; exit 1; }
               # Install the fresh headers package and build the module
