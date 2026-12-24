@@ -10563,7 +10563,31 @@ CONFIG_HAVE_SYSCALL_TRACEPOINTS=y
 CONFIG_HAVE_C_RECORDMCOUNT=y
 CONFIG_HAVE_BUILDTIME_MCOUNT_SORT=y
 CONFIG_TRACING_SUPPORT=y
-# CONFIG_FTRACE is not set
+# CONFIG_FTRACE must stay y, and ENABLE_DEFAULT_TRACERS=y with it: the
+# bcachefs DKMS module's generated C shim (rust/extern.c) wraps the static
+# inline trace_trigger_soft_disabled(), whose slow path calls the exported
+# __trace_trigger_soft_disabled() in kernel/trace/trace_events_trigger.o
+# (CONFIG_EVENT_TRACING, selected by TRACING, selected by
+# ENABLE_DEFAULT_TRACERS under FTRACE). With FTRACE=n the object is never
+# built, the export is missing from Module.symvers, and every bcachefs DKMS
+# build dies at modpost: "symbol '__trace_trigger_soft_disabled' undefined"
+# (CI run 51636580981, 2026-12-24). FUNCTION_TRACER and the other
+# heavyweight tracers stay off: this is the event-tracing infrastructure
+# only, no -pg instrumentation.
+CONFIG_FTRACE=y
+CONFIG_ENABLE_DEFAULT_TRACERS=y
+# CONFIG_FUNCTION_TRACER is not set
+# CONFIG_FUNCTION_GRAPH_TRACER is not set
+# CONFIG_STACK_TRACER is not set
+# CONFIG_IRQSOFF_TRACER is not set
+# CONFIG_PREEMPT_TRACER is not set
+# CONFIG_SCHED_TRACER is not set
+# CONFIG_HWLAT_TRACER is not set
+# CONFIG_OSNOISE_TRACER is not set
+# CONFIG_TIMERLAT_TRACER is not set
+# CONFIG_FTRACE_SYSCALLS is not set
+# CONFIG_TRACER_SNAPSHOT is not set
+# CONFIG_TRACE_BRANCH_PROFILING is not set
 # CONFIG_SAMPLES is not set
 CONFIG_HAVE_SAMPLE_FTRACE_DIRECT=y
 CONFIG_HAVE_SAMPLE_FTRACE_DIRECT_MULTI=y
