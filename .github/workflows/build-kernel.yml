@@ -239,11 +239,22 @@ jobs:
               # ~1-2 min).
               make install_dkms DESTDIR=/ DKMSDIR=/usr/src/bcachefs-$BCHV
               # Install the fresh headers package and build the module
-              # against that kernel only. KVER comes from the package own
-              # module dir (the ALARM rootfs may carry other modules).
+              # against that kernel only. KVER = the module dir the
+              # package install just created: snapshot /usr/lib/modules
+              # before and after pacman -U and take the new entry. No
+              # tar-listing parsing: GNU tar prints ./ prefixes and
+              # trailing slashes on directory entries, which broke the
+              # earlier build$-anchored sed (CI failure 2026-12-24, run
+              # 51579300722); and a plain ls after install would be
+              # ambiguous if the rootfs carries its own kernels.
+              mods_before=$(ls /usr/lib/modules 2>/dev/null | sort || true)
               pacman -U --noconfirm "$hdr" >/dev/null
-              KVER=$(tar --zstd -tf "$hdr" | sed -n "s|^\(usr/lib/modules/[^/]*\)/build$|\1|p" | head -1 | cut -d/ -f4)
-              [ -n "$KVER" ] || { echo "ERROR: cannot read kernel version from $hdr"; exit 1; }
+              KVER=$(comm -13 <(echo "$mods_before") \
+                              <(ls /usr/lib/modules | sort) | head -1)
+              [ -n "$KVER" ] \
+                || { echo "ERROR: installing $hdr created no new /usr/lib/modules entry"; exit 1; }
+              [ -f "/usr/lib/modules/$KVER/build/Makefile" ] \
+                || { echo "ERROR: /usr/lib/modules/$KVER/build/Makefile missing after installing $hdr"; exit 1; }
               echo "== dkms build bcachefs $BCHV for kernel $KVER =="
               dkms add   -m bcachefs -v "$BCHV"
               dkms build -m bcachefs -v "$BCHV" -k "$KVER"
