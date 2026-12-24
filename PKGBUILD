@@ -137,7 +137,7 @@ sha256sums=('SKIP'
             '30720425413e90225aacb2c44752f070e3d557832912505e3f2f2961d02e7abc' # 99-...-bcachefs-dkms-guard.hook
             '3495c60597092d586015e949ca63be83752129a470a9b8da472187ba145367ec' # bcachefs-dkms-guard.sh
             '00a3104597e30887a8c5797414a9ff356b4b2ec097f7995d212d0807917c753f' # 98-...-extlinux.hook
-            'bb7f93ca6d28728d91d174e6cf6d943abbbf6b70195beba2172de1d3e76c6896' # extlinux-update.sh
+            'cf49dce843de8becd0495a137a2cbbcaa57a46436a28299081b89238dc5a895a' # extlinux-update.sh
             '7fbdeec39b16f73b635141f448090959f8efa5ebd2473be4b49555fffbdbc7b7' # 081
             '4adc1be4f7f9d4bc8f56f1a270691732317fddb22517469df5e171086ea9b13d' # 082
             'c3157c8afd01671e7ed241519d3b30c369f342e12b0237c64064868963d3dea6' # 083

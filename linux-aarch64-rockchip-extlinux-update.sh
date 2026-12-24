@@ -14,12 +14,31 @@
 # After every install/upgrade/remove of the kernel package this script:
 #   - syncs /boot/Image-* and /boot/dtbs/* from the modules dirs that
 #     still exist (removed kernels' files are pruned),
-#   - rewrites /boot/extlinux/extlinux.conf so one entry exists for every
+#   - rewrites /boot/extlinux/extlinux.conf so entries exist for every
 #     kernver whose Image is on disk,
 #   - makes the NEWEST kernel the default (DEFAULT + MENU DEFAULT, first),
-#   - keeps older kernels selectable as fallback entries.
-# Each entry's FDT path is that kernel's versioned dtbs dir, so kernel and
-# device tree always come from the same build.
+#   - keeps older kernels selectable as fallback entries,
+#   - emits one entry per initramfs flavour (default, and fallback as its
+#     own entry when the fallback image exists).
+#
+# U-Boot semantics this script must respect (verified against
+# boot/pxe_utils.c and boot/bootmeth_extlinux.c):
+#   - INITRD takes exactly ONE file: parse_sliteral() consumes the whole
+#     rest of the line as a single filename, so two space-separated files
+#     become one bogus name and the label is skipped. Two initramfs
+#     flavours therefore need two LABEL entries, not one INITRD line.
+#   - Relative paths resolve against the directory of extlinux.conf
+#     (/boot/extlinux/), NOT against the filesystem root, so all paths
+#     are emitted ABSOLUTE. The prefix between U-Boot's view and /boot
+#     depends on the layout: if /boot is its own filesystem (the usual
+#     dedicated boot partition), U-Boot's partition root IS /boot and
+#     paths are /Image-...; if /boot is a plain directory on the root
+#     filesystem, paths need the /boot prefix. boot_prefix() detects it.
+#   - Duplicate TIMEOUT/DEFAULT directives: the LAST one wins (the
+#     parser overwrites on every occurrence), and keywords are
+#     case-insensitive. Our DEFAULT therefore ends up last (newest
+#     kernel boots), and an existing timeout line of any case/spelling
+#     is kept rather than duplicated.
 #
 # Ownership model: every entry this script writes is preceded by the marker
 # comment '# linux-aarch64-rockchip'. On each run the existing conf is
@@ -29,18 +48,25 @@
 # TIMEOUT, ...) are kept as-is. DEFAULT lines that point at our labels are
 # always dropped (stale or in-block), foreign ones are kept in the header.
 #
-# The APPEND line is carried over from the previous default entry (root=,
-# console=, ...). On the very first run it is taken from any existing entry
-# carrying root=; failing that a 'root=UUID=CHANGE-ME rw' placeholder is
-# written and the user is told to edit it once.
+# The APPEND line is carried over so root=/console= survive upgrades, in
+# this priority order:
+#   1. the APPEND of our previous DEFAULT block,
+#   2. the APPEND of the label the conf's existing 'default' line names
+#      (e.g. a hand-written 'Arch' entry: its root= IS this system's root),
+#   3. the first foreign APPEND carrying root=,
+#   4. failing all that, a 'root=UUID=CHANGE-ME rw' placeholder is written
+#      and the user is told to edit it once.
+# The FDTOVERLAYS line (e.g. a board-specific NVMe fix overlay) is carried
+# over from the same source block, since the kernel package cannot know
+# which overlays a board needs.
 #
 # The script never fails the pacman transaction: it prints what to fix by
 # hand and exits 0 on every error path.
 
 set -u
 
-BOOT=/boot
-MODDIR=/usr/lib/modules
+BOOT="${XT_BOOT:-/boot}"
+MODDIR="${XT_MODDIR:-/usr/lib/modules}"
 EXTLINUX_DIR="${BOOT}/extlinux"
 EXTLINUX="${EXTLINUX_DIR}/extlinux.conf"
 PKG=linux-aarch64-rockchip
@@ -49,6 +75,31 @@ DTB_NAME=rk3588-rock-5b-plus.dtb   # ROCK 5B+ (RK3588)
 TIMEOUT_10MS=50                     # extlinux TIMEOUT is 1/10 second: 5s
 
 say() { echo ">>> $*"; }
+
+# --- prefix between U-Boot's view and ${BOOT} ------------------------------
+# Absolute paths in extlinux.conf are seen by U-Boot from the root of the
+# filesystem it reads. If ${BOOT} is its own mount (dedicated boot
+# partition, the common ROCK 5B+ layout), that filesystem root IS ${BOOT}
+# and the prefix is empty (/Image-...). If ${BOOT} is a plain directory on
+# the root filesystem, U-Boot needs the ${BOOT} prefix (/boot/Image-...).
+# XT_BOOT_PREFIX overrides the detection (for tests and unusual setups).
+boot_prefix() {
+  # ${VAR+x} distinguishes "set to empty" from "unset": an explicit empty
+  # override means "boot fs root IS ${BOOT}" (the dedicated-partition
+  # layout), so it must not fall through to autodetection.
+  if [ "${XT_BOOT_PREFIX+x}" = "x" ]; then
+    printf '%s' "${XT_BOOT_PREFIX}"
+    return 0
+  fi
+  if findmnt -n -M "${BOOT}" >/dev/null 2>&1; then
+    return 0
+  fi
+  if awk -v b="${BOOT}" '$2 == b { found = 1 } END { exit !found }' \
+      /proc/mounts 2>/dev/null; then
+    return 0
+  fi
+  printf '%s' "${BOOT}"
+}
 
 # --- kernvers: module dirs of this package (the source of truth) ----------
 # Every /usr/lib/modules/<kernver> whose pkgbase is this package.
@@ -130,7 +181,7 @@ sync_boot() {
 have_initramfs() { [ -f "${BOOT}/initramfs-${1}.img" ]; }
 have_fallback()  { [ -f "${BOOT}/initramfs-${1}-fallback.img" ]; }
 
-# FDT path (relative to the boot partition root) for a kernver, or "".
+# FDT path (relative to ${BOOT}) for a kernver, or "".
 dtb_for() {
   local kver="$1"
   if [ -d "${BOOT}/dtbs/${PKG}-${kver}/rockchip" ]; then
@@ -154,25 +205,33 @@ kernel_versions() {
 }
 
 # One extlinux entry block for a kernver.
-# $1 kernver, $2 'default'|'', $3 APPEND line.
+# $1 kernver, $2 'default'|'', $3 APPEND line, $4 FDTOVERLAYS line ('' ok),
+# $5 entry suffix ('' or '-fallback'), $6 menu-label suffix.
+# Paths are absolute, prefixed with ${PFX} (see boot_prefix): U-Boot
+# resolves relative paths against extlinux.conf's own directory, not the
+# filesystem root, so bare relative names would never resolve.
+# The INITRD line carries exactly ONE file (U-Boot's parse_sliteral takes
+# the whole rest of the line as a single filename): the fallback image
+# gets its own entry via $5='-fallback'.
 entry_text() {
-  local kver="$1" is_default="$2" append_line="$3"
+  local kver="$1" is_default="$2" append_line="$3" overlays="$4" suffix="$5" tag="$6"
   local dtb="" initrd=""
   dtb="$(dtb_for "$kver")"
-  if have_fallback "$kver"; then
-    initrd="initramfs-${kver}-fallback.img initramfs-${kver}.img"
-  elif have_initramfs "$kver"; then
+  if [ -n "$suffix" ]; then
+    initrd="initramfs-${kver}${suffix}.img"
+  else
     initrd="initramfs-${kver}.img"
   fi
   {
     printf '%s\n' "${MARKER}"
     [ "$is_default" = "default" ] && printf 'DEFAULT %s-%s\n' "$PKG" "$kver"
-    printf 'LABEL %s-%s\n' "$PKG" "$kver"
-    printf '    MENU LABEL Linux %s (%s)\n' "$kver" "$PKG"
+    printf 'LABEL %s-%s%s\n' "$PKG" "$kver" "$suffix"
+    printf '    MENU LABEL Linux %s%s (%s)\n' "$kver" "$tag" "$PKG"
     [ "$is_default" = "default" ] && printf '    MENU DEFAULT\n'
-    printf '    LINUX Image-%s\n' "$kver"
-    [ -n "$dtb" ] && printf '    FDT %s\n' "$dtb"
-    [ -n "$initrd" ] && printf '    INITRD %s\n' "$initrd"
+    printf '    LINUX %s/Image-%s\n' "$PFX" "$kver"
+    [ -n "$dtb" ] && printf '    FDT %s/%s\n' "$PFX" "$dtb"
+    [ -f "${BOOT}/${initrd}" ] && printf '    INITRD %s/%s\n' "$PFX" "$initrd"
+    [ -n "$overlays" ] && printf '    FDTOVERLAYS %s\n' "$overlays"
     printf '    APPEND %s\n' "$append_line"
   }
 }
@@ -180,19 +239,20 @@ entry_text() {
 # --- parse the existing conf ---------------------------------------------
 # Sets: HEADER (lines before the first entry), FOREIGN (foreign blocks,
 # each with its directly preceding comment/DEFAULT lines, verbatim),
-# PREV_APPEND (APPEND of our previous default block, else of any of OUR
-# blocks carrying an APPEND, else "").
+# PREV_APPEND / PREV_OVERLAYS (APPEND / FDTOVERLAYS of our previous
+# default block, else empty).
 parse_conf() {
-  HEADER=""; FOREIGN=""; PREV_APPEND=""
+  HEADER=""; FOREIGN=""; PREV_APPEND=""; PREV_OVERLAYS=""
   local line blk="" pre="" inblk=0 blk_ours=0 ours_next=0 seenblk=0
 
   close_block() {
     [ -z "$blk" ] && return 0
     if [ "$blk_ours" = "1" ]; then
-      # remember the APPEND of our previous DEFAULT block
+      # remember APPEND (and overlays) of our previous DEFAULT block
       if printf '%s\n' "$blk" | grep -q '^DEFAULT ' && \
          printf '%s\n' "$blk" | grep -q '^    APPEND '; then
         PREV_APPEND="$(printf '%s\n' "$blk" | sed -n 's/^    APPEND //p' | head -1)"
+        PREV_OVERLAYS="$(printf '%s\n' "$blk" | sed -n 's/^    FDTOVERLAYS //p' | head -1)"
       fi
     else
       FOREIGN+="${blk}"
@@ -252,16 +312,48 @@ parse_conf() {
   done < "$EXTLINUX"
   close_block
   [ -n "$pre" ] && FOREIGN+="$pre"
-  # fallback: any APPEND from OUR blocks (a foreign rescue entry's root=
-  # is not this system's root)
-  if [ -z "$PREV_APPEND" ]; then
-    PREV_APPEND="$(awk -v marker="${MARKER}" '
-      BEGIN { ours = 0 }
-      $0 == marker { ours = 1; next }
-      /^LABEL / { ours = 0; next }
-      ours && /^ *APPEND / { sub(/^ *APPEND /, ""); print; exit }
-    ' "$EXTLINUX" 2>/dev/null || true)"
-  fi
+}
+
+# --- foreign carry-over ----------------------------------------------------
+# When we have no previous marked APPEND (first run on this conf), take
+# APPEND (and FDTOVERLAYS) from the foreign entries, in priority order:
+# the label named by the conf's existing 'default' line (any case), else
+# the first label whose APPEND carries root=. Prints two lines:
+# the chosen APPEND and the chosen FDTOVERLAYS (either may be empty).
+carry_foreign() {
+  awk '
+    {
+      line = $0; lower = tolower(line)
+    }
+    lower ~ /^default[ \t]/ { want = tolower($2) }
+    lower ~ /^label[ \t]/   { cur = tolower($2) }
+    lower ~ /^[ \t]*append[ \t]/ && cur != "" {
+      match(lower, /^[ \t]*append[ \t]+/)
+      app[cur] = substr(line, RSTART + RLENGTH)
+      if (!(cur in seen)) { order[++n] = cur; seen[cur] = 1 }
+    }
+    lower ~ /^[ \t]*fdtoverlays[ \t]/ && cur != "" {
+      match(lower, /^[ \t]*fdtoverlays[ \t]+/)
+      ovl[cur] = substr(line, RSTART + RLENGTH)
+    }
+    END {
+      if (want && (want in app)) {
+        print app[want]
+        print (want in ovl) ? ovl[want] : ""
+        exit
+      }
+      for (i = 1; i <= n; i++) {
+        k = order[i]
+        if (app[k] ~ /root=/) {
+          print app[k]
+          print (k in ovl) ? ovl[k] : ""
+          exit
+        }
+      }
+      print ""
+      print ""
+    }
+  ' "$EXTLINUX" 2>/dev/null
 }
 
 # --- main -----------------------------------------------------------------
@@ -279,34 +371,66 @@ main() {
 
   parse_conf
 
-  local append_line="${PREV_APPEND}"
+  local append_line="${PREV_APPEND}" overlays="${PREV_OVERLAYS}"
+  if [ -z "$append_line" ]; then
+    local carried=""
+    carried="$(carry_foreign)"
+    append_line="$(sed -n '1p' <<<"${carried}")"
+    overlays="${overlays:-$(sed -n '2p' <<<"${carried}")}"
+  fi
   if [ -z "$append_line" ]; then
     say "No previous APPEND line found; writing a placeholder."
     say "EDIT ${EXTLINUX}: set your real root= (and console=) in the APPEND line, once."
     append_line='root=UUID=CHANGE-ME rw'
   fi
+  if [ -n "$overlays" ]; then
+    say "carrying FDTOVERLAYS over: ${overlays}"
+  fi
 
   local -a kvers
   mapfile -t kvers < <(kernel_versions)
 
+  # absolute-path prefix for every file this script references
+  PFX="$(boot_prefix)"
+
   local tmp="${EXTLINUX}.new"
   {
-    # header (or a minimal one if the file had none)
+    # header (or a minimal one if the file had none). When we write our
+    # own DEFAULT below, a foreign DEFAULT in the header would be dead
+    # weight at best (U-Boot takes the last one, ours) and misleading to
+    # a human reading the conf: pipe it through sed to drop such lines.
+    # With no kernel entries of ours, the foreign default is kept so the
+    # machine still boots something. (Piping, not $(...), preserves the
+    # trailing newline exactly.)
     if [ -n "${HEADER}" ]; then
-      printf '%s' "${HEADER}"
+      if [ "${#kvers[@]}" -gt 0 ]; then
+        printf '%s' "${HEADER}" \
+          | sed -E '/^[[:space:]]*(default|DEFAULT)[[:space:]]/d'
+      else
+        printf '%s' "${HEADER}"
+      fi
     else
       printf 'SERIAL 0 115200\nTIMEOUT %d\n' "$TIMEOUT_10MS"
     fi
-    grep -q '^TIMEOUT ' <<<"${HEADER}" || printf 'TIMEOUT %d\n' "$TIMEOUT_10MS"
-    # our entries, newest first, newest is the default
+    # keep an existing timeout line of any case/spelling (U-Boot takes the
+    # LAST timeout directive, so adding a second one would just override
+    # the user's choice); add ours only when none is present
+    grep -qi '^[[:space:]]*timeout[[:space:]]' <<<"${HEADER}" \
+      || printf 'TIMEOUT %d\n' "$TIMEOUT_10MS"
+    # our entries, newest first, newest is the default; one extra entry
+    # per kernel for the fallback initramfs when it exists
     local kver i=0
     for kver in "${kvers[@]:-}"; do
       [ -n "$kver" ] || continue
       i=$((i+1))
       if [ "$i" -eq 1 ]; then
-        entry_text "$kver" default "$append_line"
+        entry_text "$kver" default "$append_line" "$overlays" "" ""
       else
-        entry_text "$kver" "" "$append_line"
+        entry_text "$kver" "" "$append_line" "$overlays" "" ""
+      fi
+      if have_fallback "$kver"; then
+        entry_text "$kver" "" "$append_line" "$overlays" \
+          "-fallback" " (fallback initramfs)"
       fi
     done
     # foreign blocks, verbatim
@@ -333,5 +457,6 @@ main() {
   return 0
 }
 
+PFX=""
 main "$@"
 exit 0
