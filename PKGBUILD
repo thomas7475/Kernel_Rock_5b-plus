@@ -28,7 +28,7 @@ url="https://gitlab.collabora.com/hardware-enablement/rockchip-3588/linux.git"
 _pkgver_sanitized=$(echo "${_gittag}" | sed -e 's/^v//' -e 's/-rc/rc/')
 pkgver=${_pkgver_sanitized}.${_commit::7}
 
-pkgrel=8
+pkgrel=9
 arch=('aarch64')
 license=('GPL2')
 # pahole is the current Arch/ALARM package name (renamed from 'dwarves');
