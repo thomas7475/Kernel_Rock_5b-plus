@@ -1,7 +1,7 @@
-From a0fd939844228ca77906214e6680508a19e84d09 Mon Sep 17 00:00:00 2001
+From bb020183c02ed35362826688f4562ffd8111a7db Mon Sep 17 00:00:00 2001
 From: Igor Paunovic <royalnet026@gmail.com>
 Date: Tue, 22 Sep 2026 10:01:09 +0200
-Subject: [PATCH 04/18] dt-bindings: npu: rockchip: allow DVFS and thermal
+Subject: [PATCH 02/12] dt-bindings: npu: rockchip: allow DVFS and thermal
  properties
 
 The three NPU cores on the RK3588 are fed by a single clock and a single
@@ -38,7 +38,7 @@ Acked-by: Conor Dooley <conor.dooley at microchip.com>
  1 file changed, 10 insertions(+)
 
 diff --git a/Documentation/devicetree/bindings/npu/rockchip,rk3588-rknn-core.yaml b/Documentation/devicetree/bindings/npu/rockchip,rk3588-rknn-core.yaml
-index caca2a4..beba189 100644
+index caca2a490..beba18961 100644
 --- a/Documentation/devicetree/bindings/npu/rockchip,rk3588-rknn-core.yaml
 +++ b/Documentation/devicetree/bindings/npu/rockchip,rk3588-rknn-core.yaml
 @@ -42,6 +42,13 @@ properties:

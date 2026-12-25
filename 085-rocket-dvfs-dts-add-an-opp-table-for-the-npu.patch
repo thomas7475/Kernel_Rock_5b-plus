@@ -1,7 +1,7 @@
-From e5e2f76add24950734655c76dbeff17423f6480a Mon Sep 17 00:00:00 2001
+From 9ac81ff6070f3a43b729260709c935d44b26b575 Mon Sep 17 00:00:00 2001
 From: Igor Paunovic <royalnet026@gmail.com>
 Date: Tue, 22 Sep 2026 10:01:10 +0200
-Subject: [PATCH 05/18] arm64: dts: rockchip: rk3588: add an OPP table for the
+Subject: [PATCH 03/12] arm64: dts: rockchip: rk3588: add an OPP table for the
  NPU
 
 The NPU compute clock is driven by the firmware, which only accepts one of
@@ -58,10 +58,10 @@ Signed-off-by: Igor Paunovic <royalnet026 at gmail.com>
  1 file changed, 54 insertions(+)
 
 diff --git a/arch/arm64/boot/dts/rockchip/rk3588-opp.dtsi b/arch/arm64/boot/dts/rockchip/rk3588-opp.dtsi
-index b5d630d..59ecaef 100644
+index b5d630d2c..59ecaef51 100644
 --- a/arch/arm64/boot/dts/rockchip/rk3588-opp.dtsi
 +++ b/arch/arm64/boot/dts/rockchip/rk3588-opp.dtsi
-@@ -151,6 +151,48 @@
+@@ -151,6 +151,48 @@ opp-1000000000 {
  			opp-microvolt = <850000 850000 850000>;
  		};
  	};
@@ -110,7 +110,7 @@ index b5d630d..59ecaef 100644
  };
  
  &cpu_b0 {
-@@ -188,3 +230,15 @@
+@@ -188,3 +230,15 @@ &cpu_l3 {
  &gpu {
  	operating-points-v2 = <&gpu_opp_table>;
  };

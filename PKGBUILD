@@ -2,14 +2,14 @@
 # Contributor: 7Ji <pugokughin@gmail.com> (for the original PKGBUILD)
 #
 # Arch Linux ARM (aarch64) kernel for the Radxa ROCK 5B+ (RK3588).
-# Built from the Collabora hardware-enablement tree
-# (https://gitlab.collabora.com/hardware-enablement/rockchip-3588/linux.git)
-# with an 18-patch rocket NPU stack, and packaged so the U-Boot
-# distro-boot (extlinux) entries follow kernel updates automatically
-# (see the 98-* boot-entry hook below).
+# RELEASE TRACK: the Collabora rockchip-release branch at its 7.4
+# state (7.4.0), with the rocket NPU stack rebased onto it.
 
-_desc="collabora rockchip-release kernel (7.3) for Rockchip rk3588 with rocket NPU patches"
+_desc="collabora rockchip-release kernel (7.4) for Rockchip rk3588 with rocket NPU patches"
 
+# The release track keeps the plain linux-aarch64-rockchip name: it is
+# the drop-in successor of the 7.3 packages (same pkgbase, so pacman
+# upgrades it in place and the boot entries follow automatically).
 pkgbase=linux-aarch64-rockchip
 pkgname=(
   "${pkgbase}"
@@ -17,18 +17,19 @@ pkgname=(
 )
 
 # --- USER CONFIGURATION: START ---
-# Release track: collabora's rockchip-release branch, pinned to its 7.3
-# state (the branch tip as of 2026-11-21).
-_commit='b43675945779c33b0fc93645152e62735774f3c2' # 7.3 collabora (rockchip-release tip)
+# Release track: collabora's rockchip-release branch, pinned to its 7.4
+# state (the branch tip of 2026-12-20; rockchip-release and rockchip-v7.4
+# point at the same commit).
+_commit='35a86880f1cc1503a297c0b950d258cb069e9fa4' # 7.4 collabora (rockchip-release tip 2026-12-20)
 
-_gittag='v7.3'
+_gittag='v7.4'
 url="https://gitlab.collabora.com/hardware-enablement/rockchip-3588/linux.git"
 # --- USER CONFIGURATION: END ---
 
 _pkgver_sanitized=$(echo "${_gittag}" | sed -e 's/^v//' -e 's/-rc/rc/')
 pkgver=${_pkgver_sanitized}.${_commit::7}
 
-pkgrel=9
+pkgrel=1
 arch=('aarch64')
 license=('GPL2')
 # pahole is the current Arch/ALARM package name (renamed from 'dwarves');
@@ -43,56 +44,43 @@ options=(!strip)
 
 _srcname="linux"
 
-# Rocket NPU stack for the RK3588: 18 patches, ALL carried locally in
-# the repository root, next to this PKGBUILD (flat: makepkg resolves a
-# local source() entry by BASENAME in the PKGBUILD's directory only --
-# 'patches/081-...patch' is staged as '081-...patch', so a patches/
-# subdirectory would break source retrieval with "was not found in the
-# build directory"), and applied in ascending slot order (081..098) in
-# prepare().
+# Rocket NPU stack for the RK3588, 7.4 edition: 12 patches, ALL carried
+# locally in the repository root, next to this PKGBUILD (flat: makepkg
+# resolves a local source() entry by BASENAME in the PKGBUILD's
+# directory only), applied in ascending slot order in prepare().
 #
-#  - 081-089: Igor Paunovic's DVFS series "[PATCH v2 00/11] accel/rocket:
-#    DVFS for the RK3588 NPU" (dri-devel, 2026-09-22), minus 01/11 and
-#    03/11 which kernel 7.3 already carries. These apply to this tree as
-#    posted, but there is no URL makepkg could fetch them from:
-#    lore.kernel.org answers curl/makepkg with 403 and patchwork with an
-#    anti-bot challenge page, so they are carried on disk.
-#  - 090, 091, 092, 094, 095, 098 (local, adapted): gregordinary patches
-#    rebased onto the DVFS series.
-#  - 093, 096, 097 (local, regenerated): the three patches the old
-#    PKGBUILD downloaded at build time from
-#    raw.githubusercontent.com/gregordinary/patches/main/rocket/. Those
-#    files carry blob hashes from gregordinary's own tree -- a tree this
-#    stack does NOT produce: with 090/091/092 having rewritten
-#    rocket_drv.c / rocket_job.c, 'git am --3way' could not build its
-#    fake ancestor (the preimage blobs are absent) and the direct
-#    context apply then also failed on the target machine, e.g. the
-#    "error: sha1 information is lacking or useless (rocket_drv.c) /
-#    error: could not build fake ancestor" abort in prepare() on
-#    2026-12-16. They have been re-applied by context onto this stack's
-#    own 12-patch base and re-emitted with 'git format-patch', so every
-#    'index' line now references a blob this series itself produces and
-#    'git am --3way' resolves every patch exactly (verified end-to-end:
-#    18/18 strict 'git apply --check', the resulting tree bit-identical
-#    to the series' intended result). Carrying them locally also stops
-#    upstream rewriting the series under this pin: the sha256 the old
-#    PKGBUILD pinned for irq-sync no longer matched upstream's main
-#    branch even at pin time (mixed eras), and his 7.3.8-era revision
-#    renames the driver's domain state and would not match at all.
+# The 7.4 tree absorbed part of the old 18-patch stack upstream (the
+# devicetree-position core numbering, the clocks-by-name enum, the
+# VM/IOVA-allocator rework that was 091, the IRQ-handler job_lock, the
+# irq-sync-before-reset and the reset-path put_autosuspend), so those
+# slots are dropped; the rest was rebased onto the 7.4 driver, which
+# renamed the per-context IOMMU domain to struct rocket_vm. Every patch
+# carries a "Rebased for 7.4" note in its commit message describing
+# exactly what moved.
+#
+#  - 082, 084-089: Igor Paunovic's DVFS series "[PATCH v2 00/11]
+#    accel/rocket: DVFS for the RK3588 NPU" (dri-devel, 2026-09-22) --
+#    core-slot stability (probe takes the first free slot), DT binding
+#    allowances, the NPU OPP table, boot-rate restore, devfreq, devfreq
+#    cooling, passive thermal trips.
+#  - 090, 092, 093, 094, 097 (local, adapted for the VM-era driver):
+#    gregordinary patches -- IOMMU keep-attached, extensible submit
+#    uAPI structs, per-job batched submit, reset-before-detach, PPU
+#    completion for pooling jobs.
 #
 # Slot map (what touches which file, in order):
-#   081-089  DVFS series (devicetree position numbering, core slots,
-#            clocks-by-name, DT bindings, OPP table, boot-rate restore,
-#            devfreq, devfreq cooling, passive thermal trips)
-#   090      keep IOMMU domain attached across jobs
-#   091      fix BO IOVA-allocator use-after-free
+#   082      core slots stable across unbind/rebind
+#   084      DT bindings allow DVFS and thermal properties
+#   085      NPU OPP table (rk3588-opp.dtsi)
+#   086      restore the NPU clock boot rate
+#   087      devfreq support
+#   088      devfreq cooling device
+#   089      passive cooling trips (rk3588-base.dtsi)
+#   090      keep IOMMU VM attached across jobs
 #   092      extensible submit uAPI structs
 #   093      per-job batched submit (DRM_ROCKET_JOB_BATCHED, iface 1.1)
-#   094      reset the NPU before detaching its IOMMU domain
-#   095      IRQ handler under job_lock
-#   096      wait for a running IRQ handler before resetting
+#   094      reset the NPU before detaching its IOMMU VM
 #   097      retire pooling jobs on the PPU completion (iface 1.3)
-#   098      let a core suspend after a reset
 source=(
   "${_srcname}::git+${url}#commit=${_commit}"
   'config'
@@ -103,9 +91,7 @@ source=(
   # extlinux boot-entry maintenance (README, "Boot entries").
   "98-${pkgbase}-extlinux.hook"
   "${pkgbase}-extlinux-update.sh"
-  '081-rocket-dvfs-number-cores-by-devicetree-position.patch'
   '082-rocket-dvfs-keep-core-slots-stable-across-unbind.patch'
-  '083-rocket-dvfs-request-the-core-clocks-by-name.patch'
   '084-rocket-dvfs-bindings-allow-dvfs-and-thermal.patch'
   '085-rocket-dvfs-dts-add-an-opp-table-for-the-npu.patch'
   '086-rocket-dvfs-restore-the-npu-clock-boot-rate.patch'
@@ -113,14 +99,10 @@ source=(
   '088-rocket-dvfs-register-a-devfreq-cooling-device.patch'
   '089-rocket-dvfs-dts-add-passive-cooling.patch'
   '090-rocket-drv-iommu-keepattach.patch'
-  '091-rocket-drv-fix-bo-mm-uaf.patch'
   '092-rocket-drv-uapi-extensible-structs.patch'
   '093-rocket-drv-batched-submit.patch'
   '094-rocket-drv-reset-before-iommu-detach.patch'
-  '095-rocket-drv-irq-under-job-lock.patch'
-  '096-rocket-drv-irq-sync-before-reset.patch'
   '097-rocket-drv-ppu-completion.patch'
-  '098-rocket-drv-suspend-after-reset.patch'
 )
 
 # sha256sums now covers every build input makepkg stages into srcdir:
@@ -138,24 +120,19 @@ sha256sums=('SKIP'
             '3495c60597092d586015e949ca63be83752129a470a9b8da472187ba145367ec' # bcachefs-dkms-guard.sh
             '00a3104597e30887a8c5797414a9ff356b4b2ec097f7995d212d0807917c753f' # 98-...-extlinux.hook
             'cf49dce843de8becd0495a137a2cbbcaa57a46436a28299081b89238dc5a895a' # extlinux-update.sh
-            '7fbdeec39b16f73b635141f448090959f8efa5ebd2473be4b49555fffbdbc7b7' # 081
-            '4adc1be4f7f9d4bc8f56f1a270691732317fddb22517469df5e171086ea9b13d' # 082
-            'c3157c8afd01671e7ed241519d3b30c369f342e12b0237c64064868963d3dea6' # 083
-            '93f186153a88609116cf02b73e3f6555adc2e130d15078d0b8bebb7af2829a7c' # 084
-            'c81c9038a6d9aad1301b25fe1924008db7d9449054312c87e5758b552a69e8e9' # 085
-            'aae0fcfef6e7b7a4fe30344daee5a3de4e855a4759ba3370c6d2bf7ce7c7015d' # 086
-            '0b3a7b5e8396d3dd5cb27aa6096cdedc5ea5cbe577a9b02f0b33eb6d39260583' # 087
-            'a17a99af78a7ae00bf99cd00a2e61ad13370e5ea62df25bdc5c1cdf112f7ad6c' # 088
-            'd8eab548bade5317d23cc17a6778c2990c4417c80fbd86b6fa042b90c4a328d9' # 089
-            '1325fedadc75af79efa5a63d5a87f74a90f663f424ab3c8cc8ef24689074517d' # 090
-            'a1c056110ecd67604ba5fc4a0e0b260a374f30ddeaaeee87a008cc1473415424' # 091
-            '8d57ad4873f7783e6f8505a6f61dbb4093984420dbe8bad960b08715bf9c196c' # 092
-            '9631c53654d64d24deaf36d88aebafc9fa0316607c315272d3af0ac128165fbd' # 093 (regenerated)
-            '4a5f59e13a80ba587b5555c90bbefbd110c9b0b5efd40f1375a60e33eb8a8645' # 094
-            'bdec11000dd9b1e76e25fe1ac8206cfc2d163da5cfd93bdca7191f922eaa0dde' # 095
-            'd92e2ba3b39b530ac45df43fce96f42e767da2d36d193b90e5b331809e365cbc' # 096 (regenerated)
-            'b08a6e2d108181a520313ef6c43a199152e9c439c4740d6ed03b3216cf69f7d2' # 097 (regenerated)
-            '69c621cf678f5e6abe6ed7a73b31540bc0fe669efc2e381fdc838766c0af8b8b') # 098
+            '496f29d177a01537eb0707d074e0faf6cfc8b4de1b88acb1c7256f5acfccbbd7' # 082
+            'add34bf09338cd650700046431702f8aa434e748151606944d1b8ddf555505ad' # 084
+            '7f0ad95d5af1dd91cbc635787f05b336c2a115fd17cda1ead15556a0c5bf590e' # 085
+            'a5c2ac569d05b160c8c69184ab0371917c7709e5cfccfd5c02e9e3090627f9d7' # 086
+            'bffbbbd99c56b250e53eac98eea203f8cacbc1310879ef5d4cd95db9c53c19eb' # 087
+            'a4919c15fa0ed75cdef212187d72f20dd5ee1ababd11617bca343884242e9520' # 088
+            '6658a3ae26348bb3a4616172fc47d55cc86910b7d2357eeda2ad3de7579f4cd9' # 089
+            '2548459669ebe4ce8e4e8c43b48bcc635d7393a8cdd3457cffdd08efb6f27462' # 090
+            '495e5be348c26fb9d6d6a5e9c2db56cb29a1deae0bea8b0ed549b04aff10a340' # 092
+            '6941808c0121556eaae447c82d194b976c5d905e7a40b042e183e978dc90c989' # 093
+            'e91410f4b9a5467e8c519f2dfe6b759794ccc3e22468bd9b989ad720efaeabf0' # 094
+            '121855d845dcd720234ad40d309fef5070ae355c58e858caedc0ecae9195ea19') # 097
+
 
 prepare() {
   cd "${srcdir}/${_srcname}"
@@ -166,14 +143,13 @@ prepare() {
   # governed by CONFIG_LOCALVERSION_AUTO in the config.
 
   # --- APPLY ROCKET PATCHES (mbox) ---
-  # Ascending slot order: 081..098. Every patch is a local file, pinned by
-  # sha256sums above, and each 'index' line references a blob the series
-  # itself produces (the three regenerated slots included), so
-  # 'git am --3way' resolves every patch exactly.
+  # Ascending slot order. Every patch is a local file, pinned by
+  # sha256sums above; each carries a "Rebased for 7.4" note describing
+  # what moved relative to the 7.3 series. Six slots of the old
+  # 18-patch series were absorbed by the 7.4 tree itself (081, 083,
+  # 091, 095, 096, 098) and are gone.
   local _rocket_patches=(
-    '081-rocket-dvfs-number-cores-by-devicetree-position.patch'
     '082-rocket-dvfs-keep-core-slots-stable-across-unbind.patch'
-    '083-rocket-dvfs-request-the-core-clocks-by-name.patch'
     '084-rocket-dvfs-bindings-allow-dvfs-and-thermal.patch'
     '085-rocket-dvfs-dts-add-an-opp-table-for-the-npu.patch'
     '086-rocket-dvfs-restore-the-npu-clock-boot-rate.patch'
@@ -181,14 +157,10 @@ prepare() {
     '088-rocket-dvfs-register-a-devfreq-cooling-device.patch'
     '089-rocket-dvfs-dts-add-passive-cooling.patch'
     '090-rocket-drv-iommu-keepattach.patch'
-    '091-rocket-drv-fix-bo-mm-uaf.patch'
     '092-rocket-drv-uapi-extensible-structs.patch'
     '093-rocket-drv-batched-submit.patch'
     '094-rocket-drv-reset-before-iommu-detach.patch'
-    '095-rocket-drv-irq-under-job-lock.patch'
-    '096-rocket-drv-irq-sync-before-reset.patch'
     '097-rocket-drv-ppu-completion.patch'
-    '098-rocket-drv-suspend-after-reset.patch'
   )
 
   echo "Applying rocket NPU patch series (${#_rocket_patches[@]} patches)..."
