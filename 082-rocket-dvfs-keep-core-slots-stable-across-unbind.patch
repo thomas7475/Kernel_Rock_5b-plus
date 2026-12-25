@@ -1,4 +1,4 @@
-From f570658883cc9964a7d0d7b7da7e478919fed8d9 Mon Sep 17 00:00:00 2001
+From de8ddb685405bac8a6a115537eed299a3516d002 Mon Sep 17 00:00:00 2001
 From: Igor Paunovic <royalnet026@gmail.com>
 Date: Tue, 22 Sep 2026 10:01:07 +0200
 Subject: [PATCH 01/12] accel/rocket: keep core slots stable across unbind and
@@ -88,10 +88,10 @@ index e62a20ede..ab4f3acc6 100644
  
  	if (rdev->num_cores == 0) {
 diff --git a/drivers/accel/rocket/rocket_job.c b/drivers/accel/rocket/rocket_job.c
-index 454d465a3..39a284186 100644
+index 4a5c6a425..c1314a2ba 100644
 --- a/drivers/accel/rocket/rocket_job.c
 +++ b/drivers/accel/rocket/rocket_job.c
-@@ -312,7 +312,7 @@ static struct rocket_core *sched_to_core(struct rocket_device *rdev,
+@@ -314,7 +314,7 @@ static struct rocket_core *sched_to_core(struct rocket_device *rdev,
  	unsigned int core;
  
  	for (core = 0; core < rdev->max_cores; core++) {

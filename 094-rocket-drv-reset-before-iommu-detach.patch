@@ -1,4 +1,4 @@
-From 259ae20ce503eb023316fb09f3e872107588f287 Mon Sep 17 00:00:00 2001
+From 72907d7355803d14a510b1d7191d46db87277f67 Mon Sep 17 00:00:00 2001
 From: gregordinary <33880035+gregordinary@users.noreply.github.com>
 Date: Fri, 31 Jul 2026 08:00:00 +0000
 Subject: [PATCH 11/12] rocket: reset the NPU before detaching its IOMMU domain
@@ -40,10 +40,10 @@ Signed-off-by: gregordinary <33880035+gregordinary@users.noreply.github.com>
  1 file changed, 20 insertions(+), 12 deletions(-)
 
 diff --git a/drivers/accel/rocket/rocket_job.c b/drivers/accel/rocket/rocket_job.c
-index be43b2a70..1e5bad850 100644
+index 27e7b3343..e6fd0fe95 100644
 --- a/drivers/accel/rocket/rocket_job.c
 +++ b/drivers/accel/rocket/rocket_job.c
-@@ -533,23 +533,31 @@ rocket_reset(struct rocket_core *core, struct drm_sched_job *bad)
+@@ -535,23 +535,31 @@ rocket_reset(struct rocket_core *core, struct drm_sched_job *bad)
  		if (core->in_flight_job)
  			rocket_devfreq_record_idle(core);
  

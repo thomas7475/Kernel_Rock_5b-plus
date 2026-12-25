@@ -1,7 +1,7 @@
-From e5e85af1cc55bf7d638b78d2e4cea91079dacbb8 Mon Sep 17 00:00:00 2001
+From b906b8daa24e072e73f0ca88d4dab4f6f72de2a0 Mon Sep 17 00:00:00 2001
 From: Igor Paunovic <royalnet026@gmail.com>
 Date: Tue, 22 Sep 2026 10:01:12 +0200
-Subject: [PATCH 06/12] accel/rocket: add devfreq support
+Subject: [PATCH 05/12] accel/rocket: add devfreq support
 
 Rebased for 7.4: adapted to the upstream locks and structure --
 record_idle() now sits inside the scoped_guard(job_lock) the 7.4 IRQ
@@ -899,7 +899,7 @@ index d05bc7e3b..e9042e21a 100644
  	if (core >= 0)
  		rocket_npu_restore_boot_rate(&rdev->cores[core]);
 diff --git a/drivers/accel/rocket/rocket_job.c b/drivers/accel/rocket/rocket_job.c
-index 39a284186..5273cd49e 100644
+index c1314a2ba..a6060fe24 100644
 --- a/drivers/accel/rocket/rocket_job.c
 +++ b/drivers/accel/rocket/rocket_job.c
 @@ -16,6 +16,7 @@
@@ -919,7 +919,7 @@ index 39a284186..5273cd49e 100644
  	rocket_pc_writel(core, OPERATION_ENABLE, PC_OPERATION_ENABLE_OP_EN(1));
  
  	dev_dbg(core->dev, "Submitted regcmd at 0x%llx to core %d", task->regcmd, core->index);
-@@ -382,6 +385,8 @@ static void rocket_job_handle_irq(struct rocket_core *core)
+@@ -384,6 +387,8 @@ static void rocket_job_handle_irq(struct rocket_core *core)
  		rocket_pc_writel(core, OPERATION_ENABLE, 0x0);
  		rocket_pc_writel(core, INTERRUPT_CLEAR, 0x1ffff);
  
@@ -928,7 +928,7 @@ index 39a284186..5273cd49e 100644
  		if (core->in_flight_job) {
  			if (core->in_flight_job->next_task_idx < core->in_flight_job->task_count) {
  				rocket_job_hw_submit(core, core->in_flight_job);
-@@ -424,6 +429,9 @@ rocket_reset(struct rocket_core *core, struct drm_sched_job *bad)
+@@ -426,6 +431,9 @@ rocket_reset(struct rocket_core *core, struct drm_sched_job *bad)
  	scoped_guard(mutex, &core->job_lock) {
  		put_job_ref = core->in_flight_job;
  

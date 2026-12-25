@@ -1,4 +1,4 @@
-From 2d7510c5986a7d2212b2aff63c837dc87f59341b Mon Sep 17 00:00:00 2001
+From be8bf12a96b3318c9a70bd5a97220f93f417aaf0 Mon Sep 17 00:00:00 2001
 From: gregordinary <33880035+gregordinary@users.noreply.github.com>
 Date: Tue, 30 Jun 2026 12:00:00 +0000
 Subject: [PATCH 08/12] rocket: keep the IOMMU domain attached across jobs
@@ -42,7 +42,7 @@ Signed-off-by: gregordinary <33880035+gregordinary@users.noreply.github.com>
  3 files changed, 64 insertions(+), 6 deletions(-)
 
 diff --git a/drivers/accel/rocket/rocket_core.c b/drivers/accel/rocket/rocket_core.c
-index 53c74cb9d..5034f40eb 100644
+index 93b017935..07aba76e4 100644
 --- a/drivers/accel/rocket/rocket_core.c
 +++ b/drivers/accel/rocket/rocket_core.c
 @@ -14,6 +14,7 @@
@@ -53,7 +53,7 @@ index 53c74cb9d..5034f40eb 100644
  
  int rocket_core_init(struct rocket_core *core)
  {
-@@ -112,9 +113,20 @@ void rocket_core_fini(struct rocket_core *core)
+@@ -109,9 +110,20 @@ void rocket_core_fini(struct rocket_core *core)
  {
  	pm_runtime_dont_use_autosuspend(core->dev);
  	pm_runtime_disable(core->dev);
@@ -106,7 +106,7 @@ index ec07e4388..f9e0898b2 100644
  	struct mutex job_lock;
  	struct rocket_job *in_flight_job;
 diff --git a/drivers/accel/rocket/rocket_job.c b/drivers/accel/rocket/rocket_job.c
-index 5273cd49e..11efcab6a 100644
+index a6060fe24..b1b78cec5 100644
 --- a/drivers/accel/rocket/rocket_job.c
 +++ b/drivers/accel/rocket/rocket_job.c
 @@ -11,6 +11,7 @@
@@ -117,7 +117,7 @@ index 5273cd49e..11efcab6a 100644
  #include <linux/platform_device.h>
  #include <linux/pm_runtime.h>
  
-@@ -352,9 +353,34 @@ static struct dma_fence *rocket_job_run(struct drm_sched_job *sched_job)
+@@ -354,9 +355,34 @@ static struct dma_fence *rocket_job_run(struct drm_sched_job *sched_job)
  	if (ret < 0)
  		goto err_put_fences;
  
@@ -155,7 +155,7 @@ index 5273cd49e..11efcab6a 100644
  
  	scoped_guard(mutex, &core->job_lock) {
  		core->in_flight_job = job;
-@@ -393,7 +419,6 @@ static void rocket_job_handle_irq(struct rocket_core *core)
+@@ -395,7 +421,6 @@ static void rocket_job_handle_irq(struct rocket_core *core)
  				return;
  			}
  
@@ -163,7 +163,7 @@ index 5273cd49e..11efcab6a 100644
  			dma_fence_signal(core->in_flight_job->done_fence);
  			pm_runtime_put_autosuspend(core->dev);
  			core->in_flight_job = NULL;
-@@ -432,7 +457,16 @@ rocket_reset(struct rocket_core *core, struct drm_sched_job *bad)
+@@ -434,7 +459,16 @@ rocket_reset(struct rocket_core *core, struct drm_sched_job *bad)
  		if (core->in_flight_job)
  			rocket_devfreq_record_idle(core);
  

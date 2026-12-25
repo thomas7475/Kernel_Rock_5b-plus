@@ -2,10 +2,11 @@
 # Contributor: 7Ji <pugokughin@gmail.com> (for the original PKGBUILD)
 #
 # Arch Linux ARM (aarch64) kernel for the Radxa ROCK 5B+ (RK3588).
-# DEV TRACK: the Collabora rockchip-v7.4 branch (7.4.0), rebasing the
-# rocket NPU stack onto it. Published from -dev tags as pre-releases.
+# DEV TRACK: the Collabora rockchip-devel branch (7.4.0 + the v7.5-rc1
+# merge window), rebasing the rocket NPU stack onto it. Published from
+# -dev tags as pre-releases.
 
-_desc="collabora rockchip-v7.4 kernel (dev) for Rockchip rk3588 with rocket NPU patches"
+_desc="collabora rockchip-devel kernel (7.5-rc1, dev) for Rockchip rk3588 with rocket NPU patches"
 
 # The dev track uses a SEPARATE package name so it installs in parallel
 # with the release kernel (linux-aarch64-rockchip) -- both can be on the
@@ -17,18 +18,19 @@ pkgname=(
 )
 
 # --- USER CONFIGURATION: START ---
-# Dev track: collabora's rockchip-v7.4 branch, pinned to its tip as of
-# 2026-12-24 (the 7.4.0 release state).
-_commit='35a86880f1cc1503a297c0b950d258cb069e9fa4' # 7.4 collabora (rockchip-v7.4 tip 2026-12-20)
+# Dev track: collabora's rockchip-devel branch, pinned to its tip as of
+# 2026-12-24 (7.4.0 plus the v7.5-rc1 merge window: timers, locking,
+# irq-msi, io_uring, fbdev and friends are already merged in).
+_commit='a24ff000a6b5cdbdc90838a706c23b8f39980743' # 7.5-rc1 window collabora (rockchip-devel tip 2026-12-24)
 
-_gittag='v7.4'
+_gittag='v7.5-rc1'
 url="https://gitlab.collabora.com/hardware-enablement/rockchip-3588/linux.git"
 # --- USER CONFIGURATION: END ---
 
 _pkgver_sanitized=$(echo "${_gittag}" | sed -e 's/^v//' -e 's/-rc/rc/')
 pkgver=${_pkgver_sanitized}.${_commit::7}
 
-pkgrel=2
+pkgrel=1
 arch=('aarch64')
 license=('GPL2')
 # pahole is the current Arch/ALARM package name (renamed from 'dwarves');
@@ -43,7 +45,7 @@ options=(!strip)
 
 _srcname="linux"
 
-# Rocket NPU stack for the RK3588, 7.4 edition: 12 patches, ALL carried
+# Rocket NPU stack for the RK3588, 7.5-devel edition: 12 patches, ALL carried
 # locally in the repository root, next to this PKGBUILD (flat: makepkg
 # resolves a local source() entry by BASENAME in the PKGBUILD's
 # directory only), applied in ascending slot order in prepare().
@@ -52,10 +54,11 @@ _srcname="linux"
 # devicetree-position core numbering, the clocks-by-name enum, the
 # VM/IOVA-allocator rework that was 091, the IRQ-handler job_lock, the
 # irq-sync-before-reset and the reset-path put_autosuspend), so those
-# slots are dropped; the rest was rebased onto the 7.4 driver, which
-# renamed the per-context IOMMU domain to struct rocket_vm. Every patch
-# carries a "Rebased for 7.4" note in its commit message describing
-# exactly what moved.
+# slots are dropped; the rest was rebased onto the 7.4/7.5-devel driver,
+# which renamed the per-context IOMMU domain to struct rocket_vm. The
+# 7.5-rc1 merge window rebased 092/093 once more (upstream took the
+# per-job submit error reporting); every patch carries a note in its
+# commit message describing what moved.
 #
 #  - 082, 084-089: Igor Paunovic's DVFS series "[PATCH v2 00/11]
 #    accel/rocket: DVFS for the RK3588 NPU" (dri-devel, 2026-09-22) --
@@ -122,18 +125,18 @@ sha256sums=('SKIP'
             '3495c60597092d586015e949ca63be83752129a470a9b8da472187ba145367ec' # bcachefs-dkms-guard.sh
             '80ae53ebf45a20c65800cebe8ecfba0c52d077093fa3a067baae8bcb237906fc' # 98-...-extlinux.hook
             '7cb964d24f04431736e59bf8d7689d72f66ad65b3343afcfa643ff69a86cf2e3' # extlinux-update.sh
-            '496f29d177a01537eb0707d074e0faf6cfc8b4de1b88acb1c7256f5acfccbbd7' # 082
-            'add34bf09338cd650700046431702f8aa434e748151606944d1b8ddf555505ad' # 084
-            '7f0ad95d5af1dd91cbc635787f05b336c2a115fd17cda1ead15556a0c5bf590e' # 085
-            'a5c2ac569d05b160c8c69184ab0371917c7709e5cfccfd5c02e9e3090627f9d7' # 086
-            'bffbbbd99c56b250e53eac98eea203f8cacbc1310879ef5d4cd95db9c53c19eb' # 087
-            'a4919c15fa0ed75cdef212187d72f20dd5ee1ababd11617bca343884242e9520' # 088
-            '6658a3ae26348bb3a4616172fc47d55cc86910b7d2357eeda2ad3de7579f4cd9' # 089
-            '2548459669ebe4ce8e4e8c43b48bcc635d7393a8cdd3457cffdd08efb6f27462' # 090
-            '495e5be348c26fb9d6d6a5e9c2db56cb29a1deae0bea8b0ed549b04aff10a340' # 092
-            '6941808c0121556eaae447c82d194b976c5d905e7a40b042e183e978dc90c989' # 093
-            'e91410f4b9a5467e8c519f2dfe6b759794ccc3e22468bd9b989ad720efaeabf0' # 094
-            '121855d845dcd720234ad40d309fef5070ae355c58e858caedc0ecae9195ea19') # 097
+            '9748a8920ce53c1079dd757f97128a77c70a93e575891be9c193d57e686afb69' # 082
+            '8741dc23602cd5608da628f56f705d35c46e3157bce97296ac050a9d5b143a0e' # 084
+            '0963224cbbd4a75f63c83c0d80d02302ada7b8434a526a61a39579cf714aa924' # 085
+            '04383ef228bf2154fc8e63ff8f26737791b991d4dc8c9f0d4a57b0c93ff12df3' # 086
+            '7a32b1dfac3c2e7d76d4ecbb7814883934344e5fabf1ab660dcc7341cf45de5d' # 087
+            'a72a13922f406fc8267f6bb50e5210726444ced348988b912685053041c16484' # 088
+            'b3927a8e7efcc795ffa2c423ba5381aad42b763020974f74012b06835fb3334a' # 089
+            '959a310b94f2d666cbb03eec275247f79e74970e647306aa47febcb3e9794b74' # 090
+            '095cb1afc6d6e3401775587be8e83e489b56dbdfcda04e779a06a490e6694c5e' # 092
+            '35922f4a1ff96c2255d769dafee09f47450f528e32db8e13da26580c93d9fc66' # 093
+            'b2dbd1b27f6ccb371ce83b8a2aef390ab3ac7fd7f5c91c5cac39558c31a5b5b9' # 094
+            '8145f280dc1bb00a0ebd33cec1bab4b9a3bff8430c98880cc71a8afbd7ead29f') # 097
 
 
 prepare() {
@@ -146,10 +149,11 @@ prepare() {
 
   # --- APPLY ROCKET PATCHES (mbox) ---
   # Ascending slot order. Every patch is a local file, pinned by
-  # sha256sums above; each carries a "Rebased for 7.4" note describing
-  # what moved relative to the 7.3 series. Six slots of the old
-  # 18-patch series were absorbed by the 7.4 tree itself (081, 083,
-  # 091, 095, 096, 098) and are gone.
+  # sha256sums above; each carries a rebase note in its commit message
+  # describing what moved relative to the previous edition. Six slots
+  # of the old 18-patch series were absorbed by the 7.4 tree itself
+  # (081, 083, 091, 095, 096, 098) and are gone; 092/093 were rebased
+  # once more for the 7.5-rc1 merge window.
   local _rocket_patches=(
     '082-rocket-dvfs-keep-core-slots-stable-across-unbind.patch'
     '084-rocket-dvfs-bindings-allow-dvfs-and-thermal.patch'

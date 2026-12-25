@@ -1,71 +1,12 @@
-From c3384a017bd14c1d191bf56f17c754dede7deeee Mon Sep 17 00:00:00 2001
-From: gregordinary <33880035+gregordinary@users.noreply.github.com>
-Date: Tue, 14 Jul 2026 12:00:00 +0000
-Subject: [PATCH 10/12] rocket: per-job batched submit -- run a job's tasks in
- one HW kick (RK3588 dispatch-floor)
+From d5f2512ab528652d0e1eb837812a09246f3cd757 Mon Sep 17 00:00:00 2001
+From: t <t@t>
+Date: Fri, 25 Dec 2026 00:23:35 +0000
+Subject: [PATCH 10/12] rocket: per-job batched submit (DRM_ROCKET_JOB_BATCHED,
+ uAPI 1.1)
 
-Rebased for 7.4: the batched decision in rocket_job_run() sits after the
-keep-attached VM swap (attached_vm, the 7.4 name) instead of after the
-old attached_domain swap; everything else carries over unchanged.
-
-Original patch: 2026-07-14.
-
-Stock rocket submits one NPU task per HW kick: rocket_job_hw_submit() programs a
-single task's regcmd into PC_DATA_ADDR, sets PC_TASK_CON.TASK_NUMBER(1), and the
-IRQ handler re-arms the next task on every completion (next_task_idx++). A matmul
-tiled into nMt*nNt*nKt tiles therefore pays one submit + one completion IRQ + one
-waiter wakeup per tile -- the dispatch-floor cost on the prefill matmul.
-
-The RK3588 PC can instead stream a contiguous run of self-chaining regcmds from a
-single kick: program only the first task, set PC_TASK_CON.TASK_NUMBER = N, and the
-PC executes one OP_ENABLE per task, following each task's embedded PC_BASE_ADDRESS
-link to the next. TASK_NUMBER gates a single completion interrupt -- it fires once,
-when all N tasks have completed. (Confirmed on HW: a 2..64-task batch raises exactly
-one IRQ, after the last task; PC_TASK_DMA_BASE_ADDR stays 0 -- there is no
-kernel-walked descriptor table, a model that was implemented and disproven on this
-silicon.)
-
-Chaining is PER JOB, selected by userspace via a new uAPI flag, not a global module
-param. A job runs chained only when it carries DRM_ROCKET_JOB_BATCHED (set by
-userspace exactly for the jobs whose regcmds it laid out contiguously and
-self-chained); any other job keeps the stock per-task path. So a chained-layout job
-(fp16 matmul) and a gapped-layout job (int8/int4 -- whose int32 CACC clears per kick,
-not per task, so chaining garbles them; or the resident/prepacked + stream paths) can
-coexist in ONE process.
-
-uAPI (include/uapi/drm/rocket_accel.h):
-  - drm_rocket_job gains a trailing __u32 flags (+ __u32 reserved pad) and the
-    DRM_ROCKET_JOB_BATCHED bit. Appending it is safe because the submit ioctl
-    treats the descriptor as extensible (the v1 offsetofend() guard +
-    copy_struct_from_user() from the extensible-structs patch, which this one
-    requires). Unknown flag bits are rejected with -EINVAL; @reserved must be zero.
-
-  - The driver advertises interface version 1.1 (drm_driver .major/.minor).
-
-kernel (drivers/accel/rocket/rocket_job.{c,h}):
-  - rocket_batch_submit (0644) is a MASTER switch over the per-job flag: 1
-    (default) honors the flag, 0 forces every job to the stock per-task path.
-  - rocket_ioctl_submit_job captures DRM_ROCKET_JOB_BATCHED into rjob->want_batched.
-  - rocket_job_run() decides job->batched = want_batched && master && task_count > 1
-    && count fits the 12-bit TASK_NUMBER, once, before the first hw_submit.
-  - rocket_job_hw_submit() sets TASK_NUMBER = task_count for a batched job and
-    advances next_task_idx straight to task_count -- so the existing IRQ-handler
-    retire path fires the job's done fence on the single completion IRQ. The IRQ
-    handler itself is unchanged.
-
-This is the KERNEL HALF. It requires userspace to lay a flagged job's per-task
-regcmds out contiguously and rewrite each task's trailer to link to the next
-(rocket-userspace ROCKET_BATCH_SUBMIT; src/rocket_chain.c). A flagged job whose
-regcmds are NOT contiguous runs task 0 and times out, recoverable (drm_sched
-resets the core). Userspace must set the flag only for self-chained jobs, and
-must not self-chain unless DRM_IOCTL_VERSION reports >= 1.1.
-
-Scope/measured: see BATCHED_SUBMIT_FINDINGS.md. The lever pays on jobs that
-decompose into independent tasks (a matmul's output tiles). All fp16 matmul submit
-paths chain correctly and bit-exactly behind the per-job flag (HW sweep 2026-06-29);
-int8/int4 stay gapped by design (CACC).
-
-Signed-off-by: gregordinary <33880035+gregordinary@users.noreply.github.com>
+Rebased for 7.5-devel: the flag/reserved validation now sits after
+upstream's INT_MAX bo-handle guard. Everything else carries over from
+the 7.4 edition unchanged.
 ---
  drivers/accel/rocket/rocket_drv.c |  7 ++-
  drivers/accel/rocket/rocket_job.c | 73 ++++++++++++++++++++++++++++++-
@@ -95,7 +36,7 @@ index 58e512c8e..f933705e8 100644
  	.open			= rocket_open,
  	.postclose		= rocket_postclose,
 diff --git a/drivers/accel/rocket/rocket_job.c b/drivers/accel/rocket/rocket_job.c
-index 76f2f5b16..be43b2a70 100644
+index f06bb2f35..27e7b3343 100644
 --- a/drivers/accel/rocket/rocket_job.c
 +++ b/drivers/accel/rocket/rocket_job.c
 @@ -12,6 +12,7 @@
@@ -162,7 +103,7 @@ index 76f2f5b16..be43b2a70 100644
  					 PC_TASK_CON_TASK_PP_EN(1));
  
  	rocket_pc_writel(core, TASK_DMA_BASE_ADDR, PC_TASK_DMA_BASE_ADDR_DMA_BASE_ADDR(0x0));
-@@ -409,6 +441,17 @@ static struct dma_fence *rocket_job_run(struct drm_sched_job *sched_job)
+@@ -411,6 +443,17 @@ static struct dma_fence *rocket_job_run(struct drm_sched_job *sched_job)
  		core->attached_vm = job->vm;
  	}
  
@@ -180,7 +121,7 @@ index 76f2f5b16..be43b2a70 100644
  	scoped_guard(mutex, &core->job_lock) {
  		core->in_flight_job = job;
  		rocket_job_hw_submit(core, job);
-@@ -441,6 +484,12 @@ static void rocket_job_handle_irq(struct rocket_core *core)
+@@ -443,6 +486,12 @@ static void rocket_job_handle_irq(struct rocket_core *core)
  		rocket_devfreq_record_idle(core);
  
  		if (core->in_flight_job) {
@@ -193,8 +134,8 @@ index 76f2f5b16..be43b2a70 100644
  			if (core->in_flight_job->next_task_idx < core->in_flight_job->task_count) {
  				rocket_job_hw_submit(core, core->in_flight_job);
  				return;
-@@ -686,6 +735,19 @@ static int rocket_ioctl_submit_job(struct drm_device *dev, struct drm_file *file
- 	if (job->task_count == 0)
+@@ -691,6 +740,19 @@ static int rocket_ioctl_submit_job(struct drm_device *dev, struct drm_file *file
+ 	    job->out_bo_handle_count > INT_MAX)
  		return -EINVAL;
  
 +	/* Reject unknown flag bits so a future flag cannot be silently ignored. */
@@ -213,7 +154,7 @@ index 76f2f5b16..be43b2a70 100644
  	rjob = kzalloc_obj(*rjob);
  	if (!rjob)
  		return -ENOMEM;
-@@ -695,6 +757,13 @@ static int rocket_ioctl_submit_job(struct drm_device *dev, struct drm_file *file
+@@ -700,6 +762,13 @@ static int rocket_ioctl_submit_job(struct drm_device *dev, struct drm_file *file
  	rjob->rdev = rdev;
  	rjob->vm = rocket_vm_get(file_priv);
  

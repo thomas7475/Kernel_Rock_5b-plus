@@ -1,7 +1,7 @@
-From ab5335155da6a7082249db783d5580db310cffec Mon Sep 17 00:00:00 2001
+From 3f67e9c0a5972b87da86faae25affb972496d9fb Mon Sep 17 00:00:00 2001
 From: Igor Paunovic <royalnet026@gmail.com>
 Date: Tue, 22 Sep 2026 10:01:14 +0200
-Subject: [PATCH 04/12] arm64: dts: rockchip: rk3588: add passive cooling to
+Subject: [PATCH 07/12] arm64: dts: rockchip: rk3588: add passive cooling to
  the NPU thermal zone
 
 The NPU zone has had only a critical trip at 115 degrees, which is a
@@ -35,7 +35,7 @@ Signed-off-by: Igor Paunovic <royalnet026 at gmail.com>
  1 file changed, 16 insertions(+), 1 deletion(-)
 
 diff --git a/arch/arm64/boot/dts/rockchip/rk3588-base.dtsi b/arch/arm64/boot/dts/rockchip/rk3588-base.dtsi
-index 3b6bafba0..b4b4c0e79 100644
+index cec0a6ef2..7990618a4 100644
 --- a/arch/arm64/boot/dts/rockchip/rk3588-base.dtsi
 +++ b/arch/arm64/boot/dts/rockchip/rk3588-base.dtsi
 @@ -1162,6 +1162,7 @@ rknn_core_0: npu@fdab0000 {
@@ -46,7 +46,7 @@ index 3b6bafba0..b4b4c0e79 100644
  		resets = <&cru SRST_A_RKNN0>, <&cru SRST_H_RKNN0>;
  		reset-names = "srst_a", "srst_h";
  		power-domains = <&power RK3588_PD_NPUTOP>;
-@@ -3335,17 +3336,31 @@ map0 {
+@@ -3336,17 +3337,31 @@ map0 {
  		};
  
  		npu_thermal: npu-thermal {

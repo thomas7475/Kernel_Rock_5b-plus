@@ -1,7 +1,7 @@
-From 3e29770d71324e22e600ffccff262184526a8a68 Mon Sep 17 00:00:00 2001
+From b876deede58d4dce81d298cdd673c8e1a35c5e37 Mon Sep 17 00:00:00 2001
 From: Igor Paunovic <royalnet026@gmail.com>
 Date: Tue, 22 Sep 2026 10:01:11 +0200
-Subject: [PATCH 05/12] accel/rocket: restore the NPU clock boot rate before
+Subject: [PATCH 04/12] accel/rocket: restore the NPU clock boot rate before
  powering the cores down
 
 Rebased for 7.4: the clock handle is now clks[ROCKET_CLK_NPU] (upstream
@@ -44,7 +44,7 @@ Signed-off-by: Igor Paunovic <royalnet026@gmail.com>
  3 files changed, 72 insertions(+)
 
 diff --git a/drivers/accel/rocket/rocket_core.c b/drivers/accel/rocket/rocket_core.c
-index d4c06ad4b..53c74cb9d 100644
+index c1458423c..93b017935 100644
 --- a/drivers/accel/rocket/rocket_core.c
 +++ b/drivers/accel/rocket/rocket_core.c
 @@ -12,6 +12,7 @@
@@ -69,8 +69,8 @@ index d4c06ad4b..53c74cb9d 100644
 +		core->rdev->npu_boot_rate = clk_get_rate(core->clks[ROCKET_CLK_NPU].clk);
 +
  	core->pc_iomem = devm_platform_ioremap_resource_byname(pdev, "pc");
- 	if (IS_ERR(core->pc_iomem)) {
- 		dev_err(dev, "couldn't find PC registers %ld\n", PTR_ERR(core->pc_iomem));
+ 	if (IS_ERR(core->pc_iomem))
+ 		return dev_err_probe(dev, PTR_ERR(core->pc_iomem),
 diff --git a/drivers/accel/rocket/rocket_device.h b/drivers/accel/rocket/rocket_device.h
 index abb88a254..ba7c977cd 100644
 --- a/drivers/accel/rocket/rocket_device.h

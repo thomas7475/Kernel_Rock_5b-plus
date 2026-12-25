@@ -1,49 +1,17 @@
-From cc21adf3212da16617095e0d413a5ab4ea99d34c Mon Sep 17 00:00:00 2001
-From: gregordinary <33880035+gregordinary@users.noreply.github.com>
-Date: Tue, 14 Jul 2026 12:00:00 +0000
+From 04e5af3237836c1df940e137a9729ba10493dd43 Mon Sep 17 00:00:00 2001
+From: t <t@t>
+Date: Fri, 25 Dec 2026 00:23:24 +0000
 Subject: [PATCH 09/12] rocket: make the submit ioctl's uAPI structs extensible
 
-Rebased for 7.4: the NULL-tolerant put is rocket_vm_put() (the 7.4 VM
-refactor), not rocket_iommu_domain_put(); everything else carries over
-unchanged. The stray err.txt hunk of the original is dropped.
-
-Original patch: 2026-07-14.
-
-drm_rocket_submit carries @job_struct_size and drm_rocket_job carries
-@task_struct_size so that the descriptors can grow: userspace declares the size
-of the struct it was built against and the kernel copies what it understands.
-Both size checks currently defeat that by comparing against the kernel's own
-sizeof, so the day either struct gains a field, every already-built userspace
-starts failing SUBMIT with -EINVAL.
-
-Use the kernel's standard extensible-struct contract instead:
-
-  - Guard on the ORIGINAL ("v1") layout via offsetofend() -- the minimum a
-    caller must supply -- rather than on the current sizeof().
-
-  - Copy with copy_struct_from_user(), which copies min(usize, ksize),
-    zero-fills the fields the caller did not supply, and returns -E2BIG if
-    userspace set anything in a trailing field this kernel does not know about.
-
-With both in place, appending a field to drm_rocket_job or drm_rocket_task needs
-no further change here: add the field, leave the v1 guard alone, and old and new
-userspace both keep working in both directions.
-
-While here, fix a latent NULL dereference this makes reachable. A submit that
-fails before rocket_vm_get() (a bad BO handle, a rejected task) reaches
-rocket_job_cleanup() with job->vm still NULL from the kzalloc, and
-rocket_vm_put() dereferenced it unconditionally -- a kernel oops any client can
-trigger with one malformed submit. Guard it to no-op on NULL, like kfree().
-
-Also report the per-job error from rocket_ioctl_submit_job() (previously
-discarded), and advertise the driver version (1.0) so userspace can tell
-what the kernel guarantees.
-
-Signed-off-by: gregordinary <33880035+gregordinary@users.noreply.github.com>
+Rebased for 7.5-devel: upstream took the per-job error reporting
+(ret = rocket_ioctl_submit_job + goto exit) into the tree itself, so
+this rebased drop keeps upstream's loop and only swaps the copy loop
+to copy_struct_from_user. Everything else carries over from the 7.4
+edition unchanged.
 ---
- drivers/accel/rocket/rocket_drv.c | 24 +++++++++--
- drivers/accel/rocket/rocket_job.c | 67 ++++++++++++++++++++++++-------
- 2 files changed, 74 insertions(+), 17 deletions(-)
+ drivers/accel/rocket/rocket_drv.c | 24 ++++++++++++--
+ drivers/accel/rocket/rocket_job.c | 52 ++++++++++++++++++++++++-------
+ 2 files changed, 61 insertions(+), 15 deletions(-)
 
 diff --git a/drivers/accel/rocket/rocket_drv.c b/drivers/accel/rocket/rocket_drv.c
 index e9042e21a..58e512c8e 100644
@@ -90,7 +58,7 @@ index e9042e21a..58e512c8e 100644
  	.open			= rocket_open,
  	.postclose		= rocket_postclose,
 diff --git a/drivers/accel/rocket/rocket_job.c b/drivers/accel/rocket/rocket_job.c
-index 11efcab6a..76f2f5b16 100644
+index b1b78cec5..f06bb2f35 100644
 --- a/drivers/accel/rocket/rocket_job.c
 +++ b/drivers/accel/rocket/rocket_job.c
 @@ -14,6 +14,8 @@
@@ -160,7 +128,7 @@ index 11efcab6a..76f2f5b16 100644
  			goto fail;
  		}
  
-@@ -715,7 +742,7 @@ int rocket_ioctl_submit(struct drm_device *dev, void *data, struct drm_file *fil
+@@ -720,7 +747,7 @@ int rocket_ioctl_submit(struct drm_device *dev, void *data, struct drm_file *fil
  	if (args->job_count == 0)
  		return 0;
  
@@ -169,7 +137,7 @@ index 11efcab6a..76f2f5b16 100644
  		drm_dbg(dev, "job_struct_size field in drm_rocket_submit struct is too small.\n");
  		return -EINVAL;
  	}
-@@ -732,18 +759,30 @@ int rocket_ioctl_submit(struct drm_device *dev, void *data, struct drm_file *fil
+@@ -737,11 +764,12 @@ int rocket_ioctl_submit(struct drm_device *dev, void *data, struct drm_file *fil
  	}
  
  	for (i = 0; i < args->job_count; i++) {
@@ -187,26 +155,6 @@ index 11efcab6a..76f2f5b16 100644
  			goto exit;
  		}
  	}
- 
- 
--	for (i = 0; i < args->job_count; i++)
--		rocket_ioctl_submit_job(dev, file, &jobs[i]);
-+	/*
-+	 * Report a rejected job. The return was previously discarded, so SUBMIT
-+	 * answered 0 even when a job failed validation -- userspace could not tell
-+	 * a queued job from a dropped one, and every per-job check (task sizes,
-+	 * regcmd_count, and any future flag validation) was unobservable. Stop at
-+	 * the first failure and report it: a request the kernel cannot honor must
-+	 * fail loudly, not silently. Jobs already queued keep running.
-+	 */
-+	for (i = 0; i < args->job_count; i++) {
-+		ret = rocket_ioctl_submit_job(dev, file, &jobs[i]);
-+		if (ret)
-+			goto exit;
-+	}
- 
- exit:
- 	kvfree(jobs);
 -- 
 2.47.3
 

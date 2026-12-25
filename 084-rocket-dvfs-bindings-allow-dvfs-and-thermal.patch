@@ -1,4 +1,4 @@
-From bb020183c02ed35362826688f4562ffd8111a7db Mon Sep 17 00:00:00 2001
+From c36c2ffdf274f3e937e6ceaa23bbca217e72dc13 Mon Sep 17 00:00:00 2001
 From: Igor Paunovic <royalnet026@gmail.com>
 Date: Tue, 22 Sep 2026 10:01:09 +0200
 Subject: [PATCH 02/12] dt-bindings: npu: rockchip: allow DVFS and thermal
