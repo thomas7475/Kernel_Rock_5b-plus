@@ -4,8 +4,8 @@ Arch Linux ARM (aarch64) kernel packages for the **Radxa ROCK 5B+ (RK3588)**, bu
 
 | track | branch | kernel source | package |
 |---|---|---|---|
-| **release** | `main` | [Collabora rockchip-**release** tree](https://gitlab.collabora.com/hardware-enablement/rockchip-3588/linux.git), 7.3-based (commit `b436759`) | `linux-aarch64-rockchip` |
-| **development** | `dev` | [Collabora rockchip-**devel** tree](https://gitlab.collabora.com/hardware-enablement/rockchip-3588/linux.git), v7.4-rc3-based (commit `6a63eca`) | `linux-aarch64-rockchip-collabora` |
+| **release** | `main` | [Collabora rockchip-**release** tree](https://gitlab.collabora.com/hardware-enablement/rockchip-3588/linux.git), 7.4-based (commit `35a86880`) | `linux-aarch64-rockchip` |
+| **development** | `dev` | [Collabora rockchip-**devel** tree](https://gitlab.collabora.com/hardware-enablement/rockchip-3588/linux.git), v7.5-rc1 merge window (commit `a24ff00`) | `linux-aarch64-rockchip-collabora` |
 
 Both tracks build from the same Collabora hardware-enablement repository — the release track follows the validated `rockchip-release` line, the development track the fast-moving `rockchip-devel` line — and both carry the identical rocket NPU patch stack, with the pinning and packaging machinery shared between them.
 
